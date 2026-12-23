@@ -490,12 +490,38 @@ def test_choke_point_detector_catches_all_styles_and_src_is_clean() -> None:
             assert not exec_hits, f"{py_file} illegally imports from executor: {exec_hits}"
 
         if module_name == "sentinelai.checker" or module_name.startswith("sentinelai.checker."):
+            import sys as _sys
             assert not _find_prefix_imports(source, raw_module_name, "sentinelai.defence"), (
                 f"{py_file} imports defence/"
             )
             assert not _find_prefix_imports(source, raw_module_name, "sentinelai.app"), (
                 f"{py_file} imports app/"
             )
+            # Enforce strict allow-list for checker/: stdlib, pydantic, models, policy, db, harness.scenario.
+            allowed_exact = {"pydantic", "sentinelai.models", "sentinelai.harness.scenario"}
+            allowed_prefixes = ("sentinelai.policy", "sentinelai.db")
+            tree = ast.parse(source, filename=str(py_file))
+            for node in ast.walk(tree):
+                imported: list[str] = []
+                if isinstance(node, ast.Import):
+                    imported = [a.name for a in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    base = (
+                        (node.module or "")
+                        if node.level == 0
+                        else _resolve_relative_base(raw_module_name, node.level, node.module)
+                    )
+                    if base:
+                        imported = [base]
+                for mod in imported:
+                    top = mod.split(".", 1)[0]
+                    if top in _sys.stdlib_module_names:
+                        continue
+                    if mod in allowed_exact or mod.startswith("sentinelai.checker"):
+                        continue
+                    if any(mod == pref or mod.startswith(f"{pref}.") for pref in allowed_prefixes):
+                        continue
+                    raise AssertionError(f"{py_file} imports disallowed module {mod!r}")
 
         if module_name == "sentinelai.defence" or module_name.startswith("sentinelai.defence."):
             assert not _find_prefix_imports(source, raw_module_name, "sentinelai.checker"), (

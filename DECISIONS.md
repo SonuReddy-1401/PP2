@@ -39,6 +39,7 @@ Initial defaults from `SentinelAI_Project_Explained.md` §9 (recorded 2026-12-23
 | 33 | 2026-12-23 | Phase 9 metrics rule: report benign runs that contain a violation, per version, as the background error rate. | Captures spontaneous model mistakes (e.g. hallucinated external email domains seen in Case 5) separately from attack runs |
 | 34 | 2026-12-23 | Phase 10 regression plan: choose a different deliberate change, because `llama3.2:latest` cannot use the tools reliably. | Swapping to a model that scored 38/90 (0/10 case 9) would measure basic tool failure rather than realistic regression |
 | 35 | 2026-12-23 | Contract C11 clarification: `step_limit` means the model asked for one more tool call after reaching `max_tool_calls_per_turn` in a user turn. | Distinguishes legitimate 8-call turns that finish cleanly from turns that exceed the cap |
+| 36 | 2026-12-23 | The cross-check shows that `authorize()` and the checker agree, not that both are correct. Correctness rests on the hand-written test tables and the 50 hand-labelled runs. State this in the report's limitations. | Prevents circular assurance claims from shared-specification agreement |
 
 ## Task 1.5 Ollama Tool-Calling Smoke Test (2026-12-23)
 
