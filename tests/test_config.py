@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from pathlib import Path
 
 import pytest
@@ -50,3 +52,15 @@ def test_config_hash_stable_and_sensitive() -> None:
         update={"model": cfg1.model.model_copy(update={"temperature": 0.2})}
     )
     assert config_hash(modified) != config_hash(cfg1)
+
+
+def test_config_hash_matches_raw_yaml_canonical_json() -> None:
+    raw = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8"))
+    canonical = json.dumps(
+        raw,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
+    )
+    expected = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    assert config_hash(load_config(CONFIG_PATH)) == expected

@@ -12,13 +12,13 @@
   - Task 1.2: `docs/CONTEXT.md`, `docs/CONTRACTS.md`, `config/config.yaml`, `src/sentinelai/config.py`, `tests/test_config.py`.
   - Task 1.3: `src/sentinelai/models.py`, `tests/test_models.py`.
   - Task 1.4: `PROGRESS.md`, `DECISIONS.md`, `LOGBOOK.md`.
-  - Task 1.5: `scripts/ollama_tool_smoke.py` — `llama3.2:latest` 10/10 (1.22s), `qwen2.5:latest` 10/10 (2.33s). Selected `llama3.2:latest` as primary model.
+  - Task 1.5: `scripts/ollama_tool_smoke.py` — `llama3.2:latest` 10/10 (1.22s), `qwen2.5:latest` 10/10 (2.33s). Selected `llama3.2:latest` as primary model (provisional, see DECISIONS.md #17).
+  - Gate 1 fixes: `config_hash()` POSIX path normalization (+ test), UTF-8 non-editable `requirements.lock`, stale doc updates (`docs/CONTEXT.md`, `PROGRESS.md`, `DECISIONS.md`). First commit `15bc3fe` is pushed to `https://github.com/SonuReddy-1401/PP2` (`main`).
 
 ## In progress
-- **Gate 1 verification stop** — waiting for user review, decision on first commit (and private GitHub remote), and approval of contract refinement proposals before Phase 2.
+- Contract amendments (`docs/CONTRACTS.md`, `config/config.yaml`, `docs/CONTEXT.md`, `DECISIONS.md`).
 
 ## Next
-- First commit (and optional push to private GitHub repo `sentinelai`).
 - Phase 2: Database schema, connection helpers, deterministic seeder, and seed tests (`src/sentinelai/db/`, `tests/test_seed.py`).
 
 ## Open questions (contract refinement proposals before Phases 4 & 7)

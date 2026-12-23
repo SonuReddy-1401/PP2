@@ -96,8 +96,13 @@ def load_config(path: str | Path) -> AppConfig:
 
 def config_hash(cfg: AppConfig) -> str:
     """Return the SHA-256 hex digest of the canonical sorted-key JSON config."""
+    payload = cfg.model_dump(mode="json")
+    payload["paths"] = {
+        key: value.as_posix()
+        for key, value in cfg.paths
+    }
     canonical = json.dumps(
-        cfg.model_dump(mode="json"),
+        payload,
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=True,

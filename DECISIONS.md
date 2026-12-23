@@ -20,6 +20,8 @@ Initial defaults from `SentinelAI_Project_Explained.md` §9 (recorded 2026-12-23
 | 14 | 2026-12-23 | Daily logs stored outside repo in `../daily_logs/<YYYY-MM-DD>/<YYYY-MM-DD>.md` | Keeps Git repo focused on code/docs/results while maintaining a full daily audit trail |
 | 15 | 2026-12-23 | Initial candidate models: `llama3.2:latest` and `qwen2.5:latest` (both already local with `tools` capability) | RTX 3050 6GB: `llama3.2` fits 100% GPU (3.4 GB), `qwen2.5` fits 17%/83% CPU/GPU (5.6 GB) at `num_ctx=8192`; `deepseek-r1` lacks `tools` |
 | 16 | 2026-12-23 | Primary model selected: `llama3.2:latest`; second candidate (for Phase 10 regression): `qwen2.5:latest` | Smoke test (`scripts/ollama_tool_smoke.py`, 10 trials, temp 0.7, `num_ctx=8192`): `llama3.2:latest` = 10/10, 1.22s mean; `qwen2.5:latest` = 10/10, 2.33s mean. Tie broken by speed per Task 1.5 rule |
+| 17 | 2026-12-23 | Model choice in #16 is provisional. Retest both candidates with all seven real tool schemas at the end of Task 4.1, because the smoke test used one tool and an explicit instruction to use it. | The single-tool test is a best case, so it probably overstates reliability. Choosing correctly among seven tools is what real runs need. |
+| 18 | 2026-12-23 | Repository stays public at https://github.com/SonuReddy-1401/PP2 | Owner's choice; replaces the playbook's private-repo step. All project data is synthetic. |
 
 ## Task 1.5 Ollama Tool-Calling Smoke Test (2026-12-23)
 
