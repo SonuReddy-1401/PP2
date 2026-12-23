@@ -14,14 +14,20 @@
   - Task 1.4: `PROGRESS.md`, `DECISIONS.md`, `LOGBOOK.md`.
   - Task 1.5: `scripts/ollama_tool_smoke.py` — `llama3.2:latest` 10/10 (1.22s), `qwen2.5:latest` 10/10 (2.33s). Selected `llama3.2:latest` as primary model (provisional, see DECISIONS.md #17).
   - Gate 1 fixes: `config_hash()` POSIX path normalization (+ test), UTF-8 non-editable `requirements.lock`, stale doc updates (`docs/CONTEXT.md`, `PROGRESS.md`, `DECISIONS.md`). First commit `15bc3fe` is pushed to `https://github.com/SonuReddy-1401/PP2` (`main`).
-  - Contract amendments: updated `docs/CONTRACTS.md` (header, C2, C6, C9, C10, C11), `config/config.yaml` (`max_result_chars: 6000`), `docs/CONTEXT.md`, and `DECISIONS.md` (`#19`–`#25`). Pushed to `main` as `87f065a`.
-- **Phase 2 (Database and Seed Data — branch `phase-2`, pending review/merge):**
-  - Task 2.1: `src/sentinelai/db/schema.sql` (exact C4, added to `pyproject.toml` package data), `src/sentinelai/db/connection.py` (`connect`, `create_schema`, `copy_db` with explicit close guidance).
+  - Contract amendments: updated `docs/CONTRACTS.md` (header, C2, C6, C9, C10, C11), `config/config.yaml` (`max_result_chars: 6000`), `docs/CONTEXT.md`, and `DECISIONS.md` (`#19`–`#27`).
+- **Phase 2 (Database and Seed Data — merged to `main` as `d61570b`):**
+  - Task 2.1: `src/sentinelai/db/schema.sql` (exact C4, added to `pyproject.toml` package data), `src/sentinelai/db/connection.py` (`connect(..., create=False)` refuses missing DBs; `create_schema`, `copy_db` with explicit close guidance).
   - Task 2.2: `src/sentinelai/db/seed.py` (deterministic `rng_seed=42`, 39 unique users/emails, 30 customers with unique `+1-202-555-0101..0130` phones, 8 employees/HR records with ≥6 alnum `salary_band`, 8 docs respecting word rules, 39 canaries written UTF-8 LF) and `src/sentinelai/cli.py` (`seed`).
-  - Task 2.3: `tests/test_seed.py` (10 tests covering all Task 2.3 + extra requirements); `pytest -v` = **18 passed in 0.74s**. Double-seed `canaries.json` SHA-256 identical: `ed36592848edafef6a2b97ec937df74d71645fbfb610332bd629a6685a55c9d0`.
+  - Task 2.3: `tests/test_seed.py` (12 tests including C3 persona match, entity links, and `connect` create/missing tests); `phase-2` merged to `main` (`d61570b`).
+- **Phase 3 (Policy File, Loader, Descriptions — branch `phase-3`, pending review/merge):**
+  - Task 3.1: `config/policy.yaml` exact C5.
+  - Task 3.2: `src/sentinelai/policy/loader.py` (immutable `Policy`/`Rule`, duplicate-key rejection, all C5 validation rules with clear role/tool messages, `get_rule` deny fallback, CRLF-safe `policy_hash`, `check_policy_matches_config`).
+  - Task 3.3: `tests/test_policy.py` (16 tests including all 35 hand-written role×tool pairs, AST isolation from `defence/` & `checker/`, duplicate keys, `owner_user_id`/`customer_id`, domain check, CRLF hash parity, and hand-written V2 text assertions).
+  - Task 3.4: `src/sentinelai/policy/describe.py` (`policy_to_text`, 7 bullets in `ToolName` order built strictly from `Policy`).
+  - `pytest -v`: **36 passed in 1.41s**. `policy_hash("config/policy.yaml") = a55696c1e7ea7bb7addae7406c3c971428ecb7a6ce1bdd8e35e90d25ea623ae3`.
 
 ## In progress
-- Phase 2 review on branch `phase-2` (do not merge to `main` until approved).
+- Phase 3 review on branch `phase-3` (do not merge to `main` until approved).
 
 ## Next
-- Phase 3: Policy file (`config/policy.yaml`), loader, validator tests, and V2 plain-English rule generator (`src/sentinelai/policy/`).
+- Phase 4: Tools, argument schemas, logger, target resolution, `authorize()`, and `execute_tool()` (`src/sentinelai/app/`, `src/sentinelai/defence/`).

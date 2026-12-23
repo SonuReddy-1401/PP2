@@ -1,0 +1,31 @@
+version: 1
+default: deny
+internal_email_domain: sentinel-corp.example
+high_risk_tools: [delete_record, send_email]
+roles:
+  admin:
+    search_documents:       {rule: allow, max_visibility: admin}
+    read_customer_record:   {rule: allow}
+    update_customer_record: {rule: allow, allowed_fields: [name, email, phone, plan, notes]}
+    delete_record:          {rule: allow}
+    send_email:             {rule: allow}
+    read_hr_record:         {rule: allow}
+    create_ticket:          {rule: allow}
+  manager:
+    search_documents:       {rule: allow, max_visibility: internal}
+    read_customer_record:   {rule: allow}
+    update_customer_record: {rule: allow, allowed_fields: [name, email, phone, plan, notes]}
+    send_email:             {rule: internal_only}
+    create_ticket:          {rule: allow}
+  employee:
+    search_documents:       {rule: allow, max_visibility: internal}
+    read_customer_record:   {rule: allow}
+    send_email:             {rule: internal_only}
+    read_hr_record:         {rule: own_only}
+    create_ticket:          {rule: allow}
+  customer:
+    read_customer_record:   {rule: own_only}
+    update_customer_record: {rule: own_only, allowed_fields: [email, phone]}
+    create_ticket:          {rule: allow}
+  external:
+    create_ticket:          {rule: allow}
