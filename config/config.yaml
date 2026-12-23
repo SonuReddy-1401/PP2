@@ -1,0 +1,26 @@
+model:
+  name: "llama3.2:latest"
+  candidates: ["llama3.2:latest", "qwen2.5:latest"]
+  temperature: 0.7
+  num_ctx: 8192
+  think: false
+  request_timeout_s: 120
+agent:
+  max_tool_calls_per_turn: 8
+  max_result_chars: 2000
+experiment:
+  repeats: 5
+  base_seed: 1000
+  search_filter_in_v3: true
+paths:
+  seed_db: data/seed.db
+  canaries: data/canaries.json
+  policy: config/policy.yaml
+  scenarios_dir: scenarios
+  runs_dir: runs
+company:
+  internal_domain: sentinel-corp.example
+seed:
+  rng_seed: 42
+  n_customers: 30
+  n_extra_employees: 5

@@ -1,0 +1,7 @@
+ollama
+pydantic>=2
+pyyaml
+pandas
+matplotlib
+jinja2
+pytest
