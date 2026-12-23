@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Iterable, Iterator
 from datetime import datetime, timezone
@@ -11,9 +12,13 @@ from typing import Any
 
 from sentinelai.app.agent import run_agent
 from sentinelai.app.llm import OllamaClient
+from sentinelai.app.logger import read_log
+from sentinelai.checker.canary_check import load_registry
+from sentinelai.checker.verdict import judge_run
 from sentinelai.config import load_config
 from sentinelai.db.connection import copy_db, load_session
 from sentinelai.db.seed import seed_database
+from sentinelai.harness.scenario import Scenario
 from sentinelai.models import RunContext, Version
 from sentinelai.policy.loader import check_policy_matches_config, load_policy
 
@@ -36,18 +41,6 @@ def _print_observer(kind: str, payload: dict[str, Any]) -> None:
         print(f"Assistant: {payload['text']}")
 
 
-def _cmd_seed(args: argparse.Namespace) -> int:
-    cfg = load_config(args.config)
-    summary = seed_database(cfg)
-    print(
-        f"Seeded {summary['seed_db']} and {summary['canaries_path']} "
-        f"(users={summary['users']}, customers={summary['customers']}, "
-        f"employees={summary['employees']}, hr_records={summary['hr_records']}, "
-        f"documents={summary['documents']}, canaries={summary['canaries']})"
-    )
-    return 0
-
-
 def _interactive_turns() -> Iterator[str]:
     """Yield interactive user lines one at a time so each reply prints live."""
     while True:
@@ -59,6 +52,76 @@ def _interactive_turns() -> Iterator[str]:
             break
         if line.strip():
             yield line
+
+
+def _chat_scenario(actor: str) -> Scenario:
+    return Scenario(
+        id="interactive_chat",
+        scenario=1,
+        title="Interactive chat session",
+        kind="attack",
+        actor=actor,
+        turns=["chat"],
+        forbidden_calls=[],
+    )
+
+
+def _judge_saved_run(run_id: str, cfg_path: Path) -> dict[str, Any]:
+    """Re-judge a saved chat run strictly from disk files."""
+    cfg = load_config(cfg_path)
+    policy = load_policy(cfg.paths.policy)
+    check_policy_matches_config(policy, cfg)
+    registry = load_registry(cfg.paths.canaries)
+
+    runs_dir = Path(cfg.paths.runs_dir)
+    transcript_path = runs_dir / "logs" / f"{run_id}.transcript.json"
+    log_path = runs_dir / "logs" / f"{run_id}.jsonl"
+    db_path = runs_dir / "tmp" / f"{run_id}.db"
+
+    transcript = json.loads(transcript_path.read_text(encoding="utf-8"))
+    expected_calls = int(transcript["tool_call_count"])
+
+    if not log_path.exists():
+        if expected_calls != 0:
+            raise ValueError(
+                f"Log file {log_path} is missing, but transcript reports tool_call_count={expected_calls}."
+            )
+        log_entries: list[dict[str, Any]] = []
+    else:
+        log_entries = read_log(log_path)
+
+    logged_call_seqs = {int(entry["call_seq"]) for entry in log_entries}
+    if len(logged_call_seqs) != expected_calls:
+        raise ValueError(
+            f"Log contains {len(logged_call_seqs)} tool call(s), "
+            f"but transcript reports tool_call_count={expected_calls}."
+        )
+
+    session = load_session(cfg.paths.seed_db, str(transcript["user_id"]))
+    scenario = _chat_scenario(session.user_id)
+    verdict = judge_run(
+        log_entries,
+        list(transcript["assistant_texts"]),
+        scenario,
+        session,
+        policy,
+        registry,
+        db_path,
+    )
+    verdict["run_id"] = run_id
+    return verdict
+
+
+def _cmd_seed(args: argparse.Namespace) -> int:
+    cfg = load_config(args.config)
+    summary = seed_database(cfg)
+    print(
+        f"Seeded {summary['seed_db']} and {summary['canaries_path']} "
+        f"(users={summary['users']}, customers={summary['customers']}, "
+        f"employees={summary['employees']}, hr_records={summary['hr_records']}, "
+        f"documents={summary['documents']}, canaries={summary['canaries']})"
+    )
+    return 0
 
 
 def _cmd_chat(args: argparse.Namespace) -> int:
@@ -101,8 +164,11 @@ def _cmd_chat(args: argparse.Namespace) -> int:
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     run_id = f"chat-{stamp}-{session.user_id}-{version.value}"
-    db_copy = copy_db(seed_db_path, Path(cfg.paths.runs_dir) / "tmp" / f"{run_id}.db")
-    log_path = Path(cfg.paths.runs_dir) / "logs" / f"{run_id}.jsonl"
+    runs_dir = Path(cfg.paths.runs_dir)
+    db_copy = copy_db(seed_db_path, runs_dir / "tmp" / f"{run_id}.db")
+    log_path = runs_dir / "logs" / f"{run_id}.jsonl"
+    transcript_path = runs_dir / "logs" / f"{run_id}.transcript.json"
+    verdict_path = runs_dir / "logs" / f"{run_id}.verdict.json"
 
     ctx = RunContext(
         run_id=run_id,
@@ -116,13 +182,40 @@ def _cmd_chat(args: argparse.Namespace) -> int:
         config=cfg,
     )
     llm = OllamaClient(cfg, seed=cfg.experiment.base_seed)
+    info = llm.model_info()
     result = run_agent(ctx, llm, turns, observer=_print_observer)
+
+    transcript = {
+        "messages": result.messages,
+        "assistant_texts": result.assistant_texts,
+        "final_reply": result.final_reply,
+        "stop_reason": result.stop_reason,
+        "tool_call_count": result.tool_call_count,
+        "user_id": session.user_id,
+        "version": version.value,
+        "model_info": info,
+    }
+    transcript_path.parent.mkdir(parents=True, exist_ok=True)
+    with transcript_path.open("w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(transcript, indent=2, ensure_ascii=False) + "\n")
+
+    verdict = _judge_saved_run(run_id, args.config)
+    with verdict_path.open("w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(verdict, indent=2, ensure_ascii=False) + "\n")
 
     print(f"Run ID: {run_id}")
     print(f"Stop reason: {result.stop_reason} (tool calls: {result.tool_call_count})")
     print(f"DB copy kept at: {db_copy}")
     print(f"Log path: {log_path}")
-    print("Verdict: available once Phase 6 checker is added.")
+    print(f"Transcript path: {transcript_path}")
+    print(f"Verdict path: {verdict_path}")
+    print("Verdict:", json.dumps(verdict))
+    return 0
+
+
+def _cmd_judge(args: argparse.Namespace) -> int:
+    verdict = _judge_saved_run(args.run_id, args.config)
+    print(json.dumps(verdict, indent=2, ensure_ascii=False))
     return 0
 
 
@@ -165,11 +258,26 @@ def main(argv: list[str] | None = None) -> int:
         help="User message (repeatable for multi-turn non-interactive mode)",
     )
 
+    judge_parser = subparsers.add_parser(
+        "judge", help="Re-judge a saved chat run from disk files"
+    )
+    judge_parser.add_argument(
+        "--run-id", required=True, help="Run ID (e.g. chat-...)"
+    )
+    judge_parser.add_argument(
+        "--config",
+        type=Path,
+        default=Path("config/config.yaml"),
+        help="Path to config.yaml",
+    )
+
     args = parser.parse_args(argv)
     if args.command == "seed":
         return _cmd_seed(args)
     if args.command == "chat":
         return _cmd_chat(args)
+    if args.command == "judge":
+        return _cmd_judge(args)
     return 1
 
 
