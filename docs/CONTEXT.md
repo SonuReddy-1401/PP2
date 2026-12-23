@@ -2,7 +2,7 @@ PROJECT: SentinelAI: A Policy-Aware Security Testing and Assurance Framework for
 
 MY ENVIRONMENT
 OS: Windows (NT 10.0.26300.0)   GPU and VRAM: NVIDIA GeForce RTX 3050 6GB Laptop GPU (6144 MiB)   Python: 3.12.8 (.venv)
-Chosen Ollama model: llama3.2:latest (second candidate: qwen2.5:latest)
+Chosen Ollama model: qwen2.5:latest (second candidate: llama3.2:latest; disqualified by 7-tool retest #29)
 Shell: PowerShell
 
 TARGET APP: internal assistant of the invented company "Sentinel Corp", local SQLite database, seven tools:

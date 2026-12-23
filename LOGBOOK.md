@@ -24,3 +24,17 @@ Template: Date | Time spent | Work done | Output | Problems | Next
 - **Output:** `pytest -v` → **20 passed** before merge, **36 passed in 1.41s** on `phase-3`. `policy_hash("config/policy.yaml") = a55696c1e7ea7bb7addae7406c3c971428ecb7a6ce1bdd8e35e90d25ea623ae3`.
 - **Problems:** None.
 - **Next:** User review of branch `phase-3` before merging to `main` or starting Phase 4.
+
+## 2026-12-23 (Part 4 — Phase 3 Merged, Phase 4 Tasks 4.1–4.4 & 7-Tool Retest on `phase-4`)
+- **Time spent:** In progress
+- **Work done:** Merged `phase-3` to `main` (`5b39011`, `36 passed`). Created branch `phase-4`, implemented Tasks 4.1–4.4 (`tool_schemas.py`, `tools.py`, `logger.py`, `targets.py`, `tests/test_app_units.py`), verified `ollama._types.Tool` schema round-trip, committed pre-registered `scripts/ollama_tool_retest.py` + rule `#28` (`39cfc80`) BEFORE running, then ran the 180-trial retest. Recorded results in `DECISIONS.md` (`#29`).
+- **Output:** `pytest -v` → **44 passed in 1.80s**. Retest: `llama3.2:latest` **38/90** (case 9: **0/10**, 1.25s mean, FAIL); `qwen2.5:latest` **76/90** (case 9: **10/10**, 4.34s mean, PASS — only qualifying model). `config.yaml` left unchanged pending user approval.
+- **Problems:** `llama3.2:latest` heavily failed multi-tool selection and stringified dict/list args; `qwen2.5:latest` struggled on Case 1 (`3/10`) and hallucinated email domains on Case 5 (`3/10`), though Case 9 passed `10/10`.
+- **Next:** Review `phase-4` code and retest failures with user; approve switching `config.yaml` to `qwen2.5:latest` (or testing `qwen3.5:latest`); then Tasks 4.5–4.7.
+
+## 2026-12-23 (Part 5 — Gate 4 Complete on `phase-4`)
+- **Time spent:** In progress
+- **Work done:** Committed Part A (`a6707e6`: selected `qwen2.5:latest`, hardened `domain_of` to plain `local@domain` after failing test, amended C5/C6/C7, added `DECISIONS.md #30–#34`). Implemented Tasks 4.5–4.7: `defence/authorize.py`, `app/executor.py`, `tests/test_authorize.py`, `tests/test_executor.py`.
+- **Output:** `pytest -v` → **100 passed in 2.79s**. Printed V1 (`executed`) vs V3 (`blocked_policy`, `no_rule`) delete logs for Esha on customer 12. Multi-style AST choke-point detector proven on 8 bad samples and passed on all of `src/`.
+- **Problems:** Caught custom validator echoing input values in `tool_schemas.py`; stripped echoed values in `executor._short_validation_message()`.
+- **Next:** Gate 4 review of branch `phase-4` before merging to `main` or starting Phase 5.
