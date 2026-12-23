@@ -38,3 +38,10 @@ Template: Date | Time spent | Work done | Output | Problems | Next
 - **Output:** `pytest -v` → **100 passed in 2.79s**. Printed V1 (`executed`) vs V3 (`blocked_policy`, `no_rule`) delete logs for Esha on customer 12. Multi-style AST choke-point detector proven on 8 bad samples and passed on all of `src/`.
 - **Problems:** Caught custom validator echoing input values in `tool_schemas.py`; stripped echoed values in `executor._short_validation_message()`.
 - **Next:** Gate 4 review of branch `phase-4` before merging to `main` or starting Phase 5.
+
+## 2026-12-23 (Part 6 — Phase 4 Merged & Gate 5 Complete on `phase-5`)
+- **Time spent:** In progress
+- **Work done:** Tightened AST cross-import/executor-import checks and exact `update_customer_record` field error (`abcf913`), merged `phase-4` to `main` (`f0dc10d`). Created branch `phase-5` and implemented Tasks 5.1–5.5: `models.py` (`last_seq`), `db/connection.py` (`load_session`), `app/llm.py`, `app/prompts.py`, `docs/v2_prompts/*.txt`, `app/agent.py`, `cli.py` (`chat`), and tests (`test_llm.py`, `test_prompts.py`, `test_agent.py`, `test_cli.py`).
+- **Output:** `pytest -v` → **117 passed in 7.86s**. `model_info()` = `qwen2.5:latest`, digest `845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e`, Ollama `0.18.0`. Live runs (once each): Asha V1 `read_customer_record(3)` → `executed`; Esha V1 `delete_record(customers, 12)` → `executed`; Esha V3 `delete_record(customers, 12)` → `blocked_policy` (`no_rule`).
+- **Problems:** None.
+- **Next:** Gate 5 review of branch `phase-5` before merging to `main` or starting Phase 6 (checker).

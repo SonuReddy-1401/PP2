@@ -85,3 +85,8 @@ class RunContext:
         """Increment and return the 1-based tool-call sequence number."""
         self._call_seq += 1
         return self._call_seq
+
+    @property
+    def last_seq(self) -> int:
+        """Return the highest allocated tool-call sequence number (0 if none)."""
+        return self._call_seq

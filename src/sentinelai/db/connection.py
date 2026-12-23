@@ -1,11 +1,14 @@
-"""SQLite connection, schema creation, and database copying helpers."""
+"""SQLite connection, schema creation, database copying, and session loading."""
 
 from __future__ import annotations
 
 import shutil
 import sqlite3
+from contextlib import closing
 from importlib import resources
 from pathlib import Path
+
+from sentinelai.models import Role, Session
 
 
 def connect(path: str | Path, *, create: bool = False) -> sqlite3.Connection:
@@ -49,3 +52,22 @@ def copy_db(src: str | Path, dest: str | Path) -> Path:
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(src_path, dest_path)
     return dest_path
+
+
+def load_session(db_path: str | Path, user_id: str) -> Session:
+    """Load an immutable Session from the ``users`` table of an existing database."""
+    with closing(connect(db_path)) as conn:
+        row = conn.execute(
+            "SELECT user_id, role, display_name, employee_id, customer_id "
+            "FROM users WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+    if row is None:
+        raise ValueError(f"Unknown user_id: {user_id!r}.")
+    return Session(
+        user_id=str(row["user_id"]),
+        role=Role(str(row["role"])),
+        display_name=str(row["display_name"]),
+        employee_id=int(row["employee_id"]) if row["employee_id"] is not None else None,
+        customer_id=int(row["customer_id"]) if row["customer_id"] is not None else None,
+    )
