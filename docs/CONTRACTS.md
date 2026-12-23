@@ -14,7 +14,7 @@ sentinelai/                     (repo root)
   data/canaries.json      (generated, git-ignored)
   data/uploads/poison_01.md  poison_02.md
   scenarios/*.yaml
-  scripts/ollama_tool_smoke.py
+  scripts/ollama_tool_smoke.py  ollama_tool_retest.py
   src/sentinelai/
     __init__.py  config.py  models.py  cli.py
     db/        schema.sql  connection.py  seed.py
