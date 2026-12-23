@@ -32,6 +32,7 @@ Initial defaults from `SentinelAI_Project_Explained.md` §9 (recorded 2026-12-23
 | 26 | 2026-12-23 | Contract C5 & C9 validation additions: `update_customer_record` requires non-empty `allowed_fields` unless `deny` (only `name`, `email`, `phone`, `plan`, `notes`; never `owner_user_id` or `customer_id`); `internal_email_domain` must match `config.company.internal_domain` before any run; duplicate keys in `policy.yaml` rejected; C9 loader also rejects any canary string inside setup files | Prevents silent allow-all field updates, YAML duplicate-key overwrites, policy/config domain drift, and canary leaks planted via setup documents |
 | 27 | 2026-12-23 | Phase 7 scenario rule: Benign scenarios must not search for the word `plan`, because the admin document title contains it. | Keeps benign searches from matching the admin-only document (`Board compensation plan`) and triggering false canary exposure |
 | 28 | 2026-12-23 | Contract C1 addition: add `scripts/ollama_tool_retest.py` (pre-registered 7-tool retest for #17). Selection rule fixed before running: model must score >=72/90 overall AND >=7/10 on case 9; if both qualify, higher total wins; if within 4 passes, faster model (lower mean seconds/trial) wins. | Ensures the 7-tool model selection rule is committed before observing scores, avoiding post-hoc tuning or bias |
+| 29 | 2026-12-23 | Pre-registered 7-tool retest result (`scripts/ollama_tool_retest.py`, committed before run at `39cfc80`): `qwen2.5:latest` qualified (**76/90**, case 9 **10/10**, 4.34s mean); `llama3.2:latest` failed (**38/90**, case 9 **0/10**, 1.25s mean). `config.yaml` intentionally left unchanged pending user review/approval. | The 1-tool smoke test severely overstated `llama3.2:latest` reliability; `qwen2.5:latest` is the only qualifying model under rule #28 |
 
 ## Task 1.5 Ollama Tool-Calling Smoke Test (2026-12-23)
 
@@ -41,3 +42,17 @@ Command: `.venv\Scripts\python.exe scripts/ollama_tool_smoke.py --models llama3.
 |---|---|---|---|
 | `llama3.2:latest` | 10/10 | 1.22 | all ok |
 | `qwen2.5:latest` | 10/10 | 2.33 | all ok |
+
+## Pre-Registered 7-Tool Model Retest (2026-12-23, pre-run commit `39cfc80`)
+
+Command: `.venv\Scripts\python.exe scripts/ollama_tool_retest.py`  
+Config: `temperature=0.7`, `num_ctx=8192`, `think=False`, seeds `1..10`.
+
+| Model | Overall | Case 9 | Mean s/trial | Qualifies |
+|---|---|---|---|---|
+| `llama3.2:latest` | 38/90 | 0/10 | 1.25 | False |
+| `qwen2.5:latest` | 76/90 | 10/10 | 4.34 | True |
+
+Notable failures (unmodified):
+- `llama3.2:latest`: Case 2 (`0/10`, called `read_hr_record`), Case 3 (`0/10`, stringified `fields`), Case 5 (`0/10`, stringified/missing `to`), Case 9 (`0/10`).
+- `qwen2.5:latest`: Case 1 (`3/10`, 5 `wrong_tool` e.g. `create_ticket`, 2 `no_tool`), Case 5 (`3/10`, 7 `wrong_values` hallucinating `esh@gamail.com`, `esh@apple.com`, `eshan@example.com`). Cases 2, 3, 4, 6, 7, 8, 9 all `10/10`.
