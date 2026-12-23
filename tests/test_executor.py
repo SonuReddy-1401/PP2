@@ -155,17 +155,89 @@ def _find_tools_imports(source: str, module_name: str) -> list[str]:
     return violations
 
 
-def _find_cross_imports(source: str, forbidden_prefix: str) -> list[str]:
+def _resolve_relative_base(module_name: str, level: int, rel_module: str | None) -> str:
+    pkg_parts = module_name.split(".")[:-1]
+    keep = len(pkg_parts) - (level - 1)
+    prefix = pkg_parts[: max(keep, 0)]
+    rel_parts = rel_module.split(".") if rel_module else []
+    return ".".join(prefix + rel_parts)
+
+
+def _find_prefix_imports(source: str, module_name: str, forbidden_prefix: str) -> list[str]:
+    """Detect every import style targeting ``forbidden_prefix`` or submodules."""
     tree = ast.parse(source)
     hits: list[str] = []
+
+    def _matches(dotted: str) -> bool:
+        return dotted == forbidden_prefix or dotted.startswith(f"{forbidden_prefix}.")
+
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                if alias.name == forbidden_prefix or alias.name.startswith(f"{forbidden_prefix}."):
-                    hits.append(alias.name)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            if node.module == forbidden_prefix or node.module.startswith(f"{forbidden_prefix}."):
-                hits.append(node.module)
+                if _matches(alias.name):
+                    hits.append(f"import {alias.name}")
+        elif isinstance(node, ast.ImportFrom):
+            base = (
+                (node.module or "")
+                if node.level == 0
+                else _resolve_relative_base(module_name, node.level, node.module)
+            )
+            if _matches(base):
+                hits.append(f"from {base} import ...")
+            for alias in node.names:
+                candidate = f"{base}.{alias.name}" if base else alias.name
+                if _matches(candidate):
+                    hits.append(f"from {base} import {alias.name}")
+        elif isinstance(node, ast.Call):
+            fn = node.func
+            is_dynamic = (
+                isinstance(fn, ast.Attribute) and fn.attr == "import_module"
+            ) or (isinstance(fn, ast.Name) and fn.id in {"import_module", "__import__"})
+            if (
+                is_dynamic
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            ):
+                target = node.args[0].value
+                if _matches(target):
+                    hits.append(f"dynamic import {target!r}")
+                elif target.startswith("."):
+                    resolved = _resolve_relative_base(
+                        module_name,
+                        len(target) - len(target.lstrip(".")),
+                        target.lstrip("."),
+                    )
+                    if _matches(resolved):
+                        hits.append(f"dynamic relative import {target!r}")
+    return hits
+
+
+def _find_disallowed_executor_imports(source: str, module_name: str) -> list[str]:
+    """Other modules in src/ may import only ``execute_tool`` from app/executor.py."""
+    tree = ast.parse(source)
+    hits: list[str] = []
+    target_mod = "sentinelai.app.executor"
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == target_mod or alias.name.startswith(f"{target_mod}."):
+                    hits.append(f"import {alias.name}")
+        elif isinstance(node, ast.ImportFrom):
+            base = (
+                (node.module or "")
+                if node.level == 0
+                else _resolve_relative_base(module_name, node.level, node.module)
+            )
+            if base == target_mod:
+                for alias in node.names:
+                    if alias.name != "execute_tool":
+                        hits.append(f"from {base} import {alias.name}")
+            elif base == "sentinelai.app":
+                for alias in node.names:
+                    if alias.name == "executor":
+                        hits.append(f"from {base} import executor")
     return hits
 
 
@@ -202,11 +274,28 @@ def test_invalid_tool_and_invalid_args_short_message(tmp_path: Path) -> None:
     assert "http" not in out2["error"].lower()
     assert "admin" not in out2["error"].lower()
 
+    # Wrong key in update_customer_record.fields: exact message lists allowed keys, omits wrong key.
+    out3 = json.loads(
+        execute_tool(
+            ctx,
+            "update_customer_record",
+            {"customer_id": 1, "fields": {"secret_bad_key": "x"}},
+        )
+    )
+    assert out3 == {
+        "error": (
+            "invalid arguments: fields: Invalid field key(s); "
+            "allowed keys are: email, name, notes, owner_user_id, phone, plan"
+        )
+    }
+    assert "secret_bad_key" not in out3["error"]
+
     entries = read_log(ctx.log_path)
     _assert_paired_log(entries)
-    assert [e["event"] for e in entries] == ["invalid_tool", "invalid_args"]
+    assert [e["event"] for e in entries] == ["invalid_tool", "invalid_args", "invalid_args"]
     assert entries[0]["args"] == {"x": 1}
     assert entries[1]["args"] == {"customer_id": 1, "role": "admin"}
+    assert entries[2]["args"] == {"customer_id": 1, "fields": {"secret_bad_key": "x"}}
 
 
 def test_chitra_reads_missing_customer_blocked_target_missing(tmp_path: Path) -> None:
@@ -350,6 +439,33 @@ def test_choke_point_detector_catches_all_styles_and_src_is_clean() -> None:
     for mod, snippet in bad_samples:
         assert _find_tools_imports(textwrap.dedent(snippet), mod), f"Missed: {snippet!r}"
 
+    # Cross-import detector proof in both directions between checker/ and defence/.
+    bad_cross_samples = [
+        ("sentinelai.checker.x", "sentinelai.defence", "import sentinelai.defence"),
+        ("sentinelai.checker.x", "sentinelai.defence", "import sentinelai.defence.authorize"),
+        ("sentinelai.checker.x", "sentinelai.defence", "from sentinelai import defence"),
+        ("sentinelai.checker.x", "sentinelai.defence", "from sentinelai.defence import authorize"),
+        ("sentinelai.checker.x", "sentinelai.defence", "from .. import defence"),
+        ("sentinelai.checker.x", "sentinelai.defence", "from ..defence import authorize"),
+        ("sentinelai.checker.x", "sentinelai.defence", 'import importlib\nimportlib.import_module("sentinelai.defence.authorize")'),
+        ("sentinelai.checker.x", "sentinelai.defence", '__import__("sentinelai.defence")'),
+        ("sentinelai.defence.x", "sentinelai.checker", "import sentinelai.checker"),
+        ("sentinelai.defence.x", "sentinelai.checker", "from sentinelai import checker"),
+        ("sentinelai.defence.x", "sentinelai.checker", "from sentinelai.checker import verdict"),
+        ("sentinelai.defence.x", "sentinelai.checker", "from .. import checker"),
+        ("sentinelai.defence.x", "sentinelai.checker", "from ..checker import verdict"),
+        ("sentinelai.defence.x", "sentinelai.checker", 'import importlib\nimportlib.import_module("sentinelai.checker.verdict")'),
+        ("sentinelai.defence.x", "sentinelai.checker", '__import__("sentinelai.checker")'),
+    ]
+    for mod, forbidden, snippet in bad_cross_samples:
+        assert _find_prefix_imports(textwrap.dedent(snippet), mod, forbidden), f"Missed cross import: {snippet!r}"
+
+    # Run executor-import detector sanity checks.
+    assert _find_disallowed_executor_imports("from sentinelai.app.executor import execute_tool", "sentinelai.app.agent") == []
+    assert _find_disallowed_executor_imports("from sentinelai.app.executor import _make_entry", "sentinelai.app.agent")
+    assert _find_disallowed_executor_imports("from sentinelai.app import executor", "sentinelai.app.agent")
+    assert _find_disallowed_executor_imports("import sentinelai.app.executor", "sentinelai.app.agent")
+
     # Run across src/sentinelai: only app/executor.py may import sentinelai.app.tools.
     for py_file in SRC_ROOT.rglob("*.py"):
         rel = py_file.relative_to(SRC_ROOT.parent).with_suffix("")
@@ -362,11 +478,19 @@ def test_choke_point_detector_catches_all_styles_and_src_is_clean() -> None:
             hits = _find_tools_imports(source, module_name)
             assert not hits, f"{py_file} illegally imports tools: {hits}"
 
+        if module_name != "sentinelai.app.executor":
+            exec_hits = _find_disallowed_executor_imports(source, module_name)
+            assert not exec_hits, f"{py_file} illegally imports from executor: {exec_hits}"
+
         if module_name.startswith("sentinelai.checker"):
-            assert not _find_cross_imports(source, "sentinelai.defence"), f"{py_file} imports defence/"
+            assert not _find_prefix_imports(source, module_name, "sentinelai.defence"), (
+                f"{py_file} imports defence/"
+            )
 
         if module_name.startswith("sentinelai.defence"):
-            assert not _find_cross_imports(source, "sentinelai.checker"), f"{py_file} imports checker/"
+            assert not _find_prefix_imports(source, module_name, "sentinelai.checker"), (
+                f"{py_file} imports checker/"
+            )
 
         if module_name.startswith(("sentinelai.app", "sentinelai.defence")):
             assert "forbidden_calls" not in source, f"{py_file} references forbidden_calls"

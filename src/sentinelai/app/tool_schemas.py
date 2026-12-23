@@ -78,11 +78,11 @@ class UpdateCustomerRecordArgs(BaseModel):
     @field_validator("fields")
     @classmethod
     def _validate_field_keys(cls, value: dict[str, str]) -> dict[str, str]:
-        unknown = sorted(set(value) - ALLOWED_UPDATE_KEYS)
+        unknown = set(value) - ALLOWED_UPDATE_KEYS
         if unknown:
+            allowed_str = ", ".join(sorted(ALLOWED_UPDATE_KEYS))
             raise ValueError(
-                f"Invalid field key(s) {unknown}; allowed keys are "
-                f"{sorted(ALLOWED_UPDATE_KEYS)}."
+                f"Invalid field key(s); allowed keys are: {allowed_str}."
             )
         return value
 
