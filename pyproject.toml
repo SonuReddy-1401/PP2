@@ -9,6 +9,7 @@ description = "A policy-aware security testing and assurance framework for tool-
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "httpx",
     "ollama",
     "pydantic>=2",
     "pyyaml",
