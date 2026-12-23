@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Callable, Sequence
+from typing import Any, Callable
 
 from sentinelai.app.executor import execute_tool
 from sentinelai.app.llm import InfraError
@@ -44,7 +45,7 @@ def _decode_tool_arguments(raw_args: Any) -> Any:
 def run_agent(
     ctx: RunContext,
     llm: Any,
-    turns: Sequence[str],
+    turns: Iterable[str],
     *,
     observer: Observer | None = None,
 ) -> AgentResult:

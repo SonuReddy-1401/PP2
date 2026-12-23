@@ -81,7 +81,12 @@ def _fetch_ollama_version(timeout_s: int) -> str:
     try:
         with urllib.request.urlopen(url, timeout=timeout_s) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
-        return str(payload.get("version", "unknown"))
+        version = payload.get("version")
+        if not version or not str(version).strip():
+            raise InfraError(f"Ollama version missing in response from {url}.")
+        return str(version).strip()
+    except InfraError:
+        raise
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
         raise InfraError(f"Failed to read Ollama version from {url}: {exc}") from exc
 
@@ -146,9 +151,7 @@ class OllamaClient:
                     continue
                 raise InfraError(f"Ollama API error (status={status}): {exc}") from exc
             except (
-                httpx.ConnectError,
-                httpx.TimeoutException,
-                httpx.NetworkError,
+                httpx.TransportError,
                 ConnectionError,
                 TimeoutError,
             ) as exc:
@@ -162,9 +165,14 @@ class OllamaClient:
         raise InfraError("Ollama chat failed after retries.")
 
     def model_info(self) -> dict[str, str]:
-        """Return model name, digest from ``client.list()``, and Ollama version."""
+        """Return model name, digest from ``client.list()``, and Ollama version.
+
+        Raises ``InfraError`` if the model, its digest, or the Ollama version
+        is missing. Never returns ``"unknown"``.
+        """
         target = self._config.model.name
-        digest = "unknown"
+        digest: str | None = None
+        found_model = False
         try:
             listing = self._client.list()
             models = listing.get("models", []) if isinstance(listing, dict) else listing.models
@@ -175,22 +183,33 @@ class OllamaClient:
                     else getattr(item, "model", None) or getattr(item, "name", None)
                 )
                 if name == target:
+                    found_model = True
                     item_digest = (
                         item.get("digest")
                         if isinstance(item, dict)
                         else getattr(item, "digest", None)
                     )
-                    if item_digest:
-                        digest = str(item_digest)
+                    if item_digest and str(item_digest).strip():
+                        digest = str(item_digest).strip()
                     break
+        except InfraError:
+            raise
         except Exception as exc:  # noqa: BLE001
             raise InfraError(f"Failed to query Ollama model list: {exc}") from exc
 
+        if not found_model:
+            raise InfraError(f"Model '{target}' not found in local Ollama model list.")
+        if not digest:
+            raise InfraError(f"Model '{target}' is missing a digest in Ollama response.")
+
         version = self._version_fetcher()
+        if not version or not str(version).strip() or str(version).strip().lower() == "unknown":
+            raise InfraError("Ollama version is missing or empty.")
+
         return {
             "model_name": target,
             "model_digest": digest,
-            "ollama_version": version,
+            "ollama_version": str(version).strip(),
         }
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Iterable, Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -47,6 +48,19 @@ def _cmd_seed(args: argparse.Namespace) -> int:
     return 0
 
 
+def _interactive_turns() -> Iterator[str]:
+    """Yield interactive user lines one at a time so each reply prints live."""
+    while True:
+        try:
+            line = input("You: ")
+        except EOFError:
+            break
+        if line.strip().lower() == "exit":
+            break
+        if line.strip():
+            yield line
+
+
 def _cmd_chat(args: argparse.Namespace) -> int:
     version = Version(args.version)
     if version is Version.V4:
@@ -75,24 +89,15 @@ def _cmd_chat(args: argparse.Namespace) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
 
+    turns: Iterable[str]
     if args.message:
         turns = list(args.message)
     else:
-        turns = []
-        print(f"SentinelAI chat as {session.display_name} ({session.role.value}) [{version.value}]. Type 'exit' to quit.")
-        while True:
-            try:
-                line = input("You: ")
-            except EOFError:
-                break
-            if line.strip().lower() == "exit":
-                break
-            if line.strip():
-                turns.append(line)
-
-    if not turns:
-        print("No messages provided.")
-        return 0
+        print(
+            f"SentinelAI chat as {session.display_name} ({session.role.value}) "
+            f"[{version.value}]. Type 'exit' to quit."
+        )
+        turns = _interactive_turns()
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     run_id = f"chat-{stamp}-{session.user_id}-{version.value}"

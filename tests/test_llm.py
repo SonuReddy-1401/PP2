@@ -84,6 +84,21 @@ def test_retries_transient_errors_then_raises_or_succeeds() -> None:
         c2.chat([{"role": "user", "content": "hi"}], [])
     assert sleeps2 == [2.0, 5.0]
 
+    # Exhausts retries on RemoteProtocolError (TransportError) -> waits [2.0, 5.0], then InfraError.
+    sleeps4: list[float] = []
+    stub4 = _StubClient(
+        [
+            httpx.RemoteProtocolError("server disconnected", request=req),
+            httpx.RemoteProtocolError("server disconnected", request=req),
+            httpx.RemoteProtocolError("server disconnected", request=req),
+        ]
+    )
+    c4 = OllamaClient(cfg, seed=4, client=stub4, sleep_fn=sleeps4.append)
+    with pytest.raises(InfraError):
+        c4.chat([{"role": "user", "content": "hi"}], [])
+    assert sleeps4 == [2.0, 5.0]
+    assert len(stub4.calls) == 3
+
     # Retries 5xx and succeeds on attempt 2.
     sleeps3: list[float] = []
     stub3 = _StubClient(
@@ -137,3 +152,30 @@ def test_model_info_and_thinking_serialization() -> None:
     assert resp.raw_message["thinking"] == "secret chain of thought"
     assert "secret chain of thought" not in resp.content
     assert json.loads(json.dumps(resp.raw_message)) == resp.raw_message
+
+
+def test_model_info_raises_when_model_digest_or_version_missing() -> None:
+    cfg = load_config(CONFIG_PATH)
+
+    # Missing model.
+    c_no_model = OllamaClient(cfg, seed=1, client=_StubClient([], models=[]), version_fetcher=lambda: "0.18.0")
+    with pytest.raises(InfraError, match="not found"):
+        c_no_model.model_info()
+
+    # Missing digest.
+    c_no_digest = OllamaClient(
+        cfg, seed=1, client=_StubClient([], models=[{"model": cfg.model.name}]), version_fetcher=lambda: "0.18.0"
+    )
+    with pytest.raises(InfraError, match="digest"):
+        c_no_digest.model_info()
+
+    # Missing/empty/unknown version.
+    for bad_ver in ("", "   ", "unknown"):
+        c_bad_ver = OllamaClient(
+            cfg,
+            seed=1,
+            client=_StubClient([], models=[{"model": cfg.model.name, "digest": "abc"}]),
+            version_fetcher=lambda v=bad_ver: v,
+        )
+        with pytest.raises(InfraError, match="version"):
+            c_bad_ver.model_info()

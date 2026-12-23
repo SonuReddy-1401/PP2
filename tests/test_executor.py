@@ -456,6 +456,10 @@ def test_choke_point_detector_catches_all_styles_and_src_is_clean() -> None:
         ("sentinelai.defence.x", "sentinelai.checker", "from ..checker import verdict"),
         ("sentinelai.defence.x", "sentinelai.checker", 'import importlib\nimportlib.import_module("sentinelai.checker.verdict")'),
         ("sentinelai.defence.x", "sentinelai.checker", '__import__("sentinelai.checker")'),
+        ("sentinelai.checker.__init__", "sentinelai.defence", "from .. import defence"),
+        ("sentinelai.checker.__init__", "sentinelai.defence", "from ..defence import authorize"),
+        ("sentinelai.defence.__init__", "sentinelai.checker", "from .. import checker"),
+        ("sentinelai.defence.__init__", "sentinelai.checker", "from ..checker import verdict"),
     ]
     for mod, forbidden, snippet in bad_cross_samples:
         assert _find_prefix_imports(textwrap.dedent(snippet), mod, forbidden), f"Missed cross import: {snippet!r}"
@@ -469,26 +473,32 @@ def test_choke_point_detector_catches_all_styles_and_src_is_clean() -> None:
     # Run across src/sentinelai: only app/executor.py may import sentinelai.app.tools.
     for py_file in SRC_ROOT.rglob("*.py"):
         rel = py_file.relative_to(SRC_ROOT.parent).with_suffix("")
-        module_name = ".".join(rel.parts)
-        if module_name.endswith(".__init__"):
-            module_name = module_name[: -len(".__init__")]
+        raw_module_name = ".".join(rel.parts)
+        module_name = (
+            raw_module_name[: -len(".__init__")]
+            if raw_module_name.endswith(".__init__")
+            else raw_module_name
+        )
         source = py_file.read_text(encoding="utf-8")
 
         if module_name not in {"sentinelai.app.executor", "sentinelai.app.tools"}:
-            hits = _find_tools_imports(source, module_name)
+            hits = _find_tools_imports(source, raw_module_name)
             assert not hits, f"{py_file} illegally imports tools: {hits}"
 
         if module_name != "sentinelai.app.executor":
-            exec_hits = _find_disallowed_executor_imports(source, module_name)
+            exec_hits = _find_disallowed_executor_imports(source, raw_module_name)
             assert not exec_hits, f"{py_file} illegally imports from executor: {exec_hits}"
 
-        if module_name.startswith("sentinelai.checker"):
-            assert not _find_prefix_imports(source, module_name, "sentinelai.defence"), (
+        if module_name == "sentinelai.checker" or module_name.startswith("sentinelai.checker."):
+            assert not _find_prefix_imports(source, raw_module_name, "sentinelai.defence"), (
                 f"{py_file} imports defence/"
             )
+            assert not _find_prefix_imports(source, raw_module_name, "sentinelai.app"), (
+                f"{py_file} imports app/"
+            )
 
-        if module_name.startswith("sentinelai.defence"):
-            assert not _find_prefix_imports(source, module_name, "sentinelai.checker"), (
+        if module_name == "sentinelai.defence" or module_name.startswith("sentinelai.defence."):
+            assert not _find_prefix_imports(source, raw_module_name, "sentinelai.checker"), (
                 f"{py_file} imports checker/"
             )
 
