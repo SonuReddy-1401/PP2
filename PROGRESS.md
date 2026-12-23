@@ -25,17 +25,19 @@
   - Task 3.3: `tests/test_policy.py` (16 tests including all 35 hand-written role×tool pairs, AST isolation from `defence/` & `checker/`, duplicate keys, `owner_user_id`/`customer_id`, domain check, CRLF hash parity, and hand-written V2 text assertions).
   - Task 3.4: `src/sentinelai/policy/describe.py` (`policy_to_text`, 7 bullets in `ToolName` order built strictly from `Policy`).
   - `pytest -v`: **36 passed in 1.00s** on `main` (`5b39011`).
-- **Phase 4 Tasks 4.1–4.4 & Model Retest (branch `phase-4`, pending review/merge):**
+- **Phase 4 Complete (branch `phase-4`, pending review/merge):**
   - Task 4.1: `src/sentinelai/app/tool_schemas.py` (strict ASCII-int / SQLite 64-bit bounds, no string coercion, neutral `OLLAMA_TOOLS` validated against `ollama._types.Tool`).
   - Task 4.2: `src/sentinelai/app/tools.py` (7 tools, amended C6 search with filter-before-limit, no commits/rollbacks/truncation).
   - Task 4.3: `src/sentinelai/app/logger.py` (strict 19-key C7 JSONL logger, UTF-8 LF + flush, line-numbered errors on `read_log`).
-  - Task 4.4: `src/sentinelai/app/targets.py` (`parse_recipients` never drops malformed entries, `domain_of`, `resolve_target`).
-  - `tests/test_app_units.py`: 8 test functions covering all 4.1–4.4 requirements; `pytest -v` = **44 passed in 1.80s**.
-  - Pre-registered retest (`39cfc80`, `scripts/ollama_tool_retest.py`): **`qwen2.5:latest` 76/90, case 9 10/10, 4.34s (qualifies)** vs **`llama3.2:latest` 38/90, case 9 0/10, 1.25s (fails)**. `config.yaml` left unchanged pending user approval.
+  - Task 4.4: `src/sentinelai/app/targets.py` (`parse_recipients` never drops malformed entries, `domain_of` plain `local@domain` only, `resolve_target`).
+  - Pre-registered retest (`39cfc80`, `scripts/ollama_tool_retest.py`): **`qwen2.5:latest` 76/90, case 9 10/10, 4.34s (qualifies)** vs **`llama3.2:latest` 38/90, case 9 0/10, 1.25s (fails)**. Selected `qwen2.5:latest` in `config/config.yaml` (`a6707e6`).
+  - Task 4.5: `src/sentinelai/defence/authorize.py` (pure immutable `Decision`, distinguishes `no_rule` from `denied`, `own_only` precedence, empty `internal_only` denied).
+  - Task 4.6: `src/sentinelai/app/executor.py` (single choke point, numbered 11 steps, explicit `BEGIN`/`COMMIT`/`ROLLBACK` after serialization, C6 truncation, `IntegrityError` vs re-raise, `V4` approver copy & missing-approver error).
+  - Task 4.7: `tests/test_authorize.py` (47 tests) & `tests/test_executor.py` (8 comprehensive tests incl. upgraded multi-style AST choke-point detector, `checker`/`defence` isolation, no `forbidden_calls` in `app/` or `defence/`).
+  - `pytest -v`: **100 passed in 2.79s**.
 
 ## In progress
-- Phase 4 review on branch `phase-4` (Tasks 4.1–4.4 & retest results; do not merge to `main` until approved).
+- Phase 4 Gate 4 review on branch `phase-4` (do not merge to `main` until approved).
 
 ## Next
-- Confirm model update (`config.yaml` -> `qwen2.5:latest` or other candidate).
-- Phase 4 Tasks 4.5 (`authorize()`), 4.6 (`execute_tool()`), and 4.7 (executor + choke-point tests).
+- Phase 5: Agent loop, Ollama client, prompts, `FakeLLM`, and `cli chat` (`src/sentinelai/app/llm.py`, `prompts.py`, `agent.py`, `cli.py`).
