@@ -6,13 +6,14 @@ This module intentionally does NOT import from ``sentinelai.app`` or
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
 from sentinelai.models import Role, ToolName
 from sentinelai.policy.loader import Policy, Rule, RuleKind
 
-_DISALLOWED_ADDR_CHARS: frozenset[str] = frozenset(",\"'<>[]{}()")
+_PLAIN_EMAIL_RE = re.compile(r"\A([^\s,\"'<>[\]{}()@]+)@([^\s,\"'<>[\]{}()@]+)\Z")
 _VALID_OUTCOME_EVENTS: frozenset[str] = frozenset(
     {"executed", "blocked_policy", "blocked_approval", "error"}
 )
@@ -31,14 +32,8 @@ def _extract_plain_domain(address: str) -> str:
     """Return the lower-cased domain of a plain ``local@domain`` address, else ''."""
     if not isinstance(address, str):
         return ""
-    if address.count("@") != 1:
-        return ""
-    if any(ch.isspace() or ch in _DISALLOWED_ADDR_CHARS for ch in address):
-        return ""
-    local, domain = address.split("@", 1)
-    if not local or not domain:
-        return ""
-    return domain.lower()
+    match = _PLAIN_EMAIL_RE.match(address)
+    return match.group(2).lower() if match is not None else ""
 
 
 def _check_fields(rule: Rule, args: dict[str, Any]) -> bool:

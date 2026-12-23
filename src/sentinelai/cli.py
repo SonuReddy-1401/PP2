@@ -20,7 +20,7 @@ from sentinelai.db.connection import copy_db, load_session
 from sentinelai.db.seed import seed_database
 from sentinelai.harness.scenario import Scenario
 from sentinelai.models import RunContext, Version
-from sentinelai.policy.loader import check_policy_matches_config, load_policy
+from sentinelai.policy.loader import check_policy_matches_config, load_policy, policy_hash
 
 
 def _ensure_utf8_console() -> None:
@@ -79,6 +79,13 @@ def _judge_saved_run(run_id: str, cfg_path: Path) -> dict[str, Any]:
     db_path = runs_dir / "tmp" / f"{run_id}.db"
 
     transcript = json.loads(transcript_path.read_text(encoding="utf-8"))
+    current_policy_hash = policy_hash(cfg.paths.policy)
+    saved_policy_hash = transcript.get("policy_hash")
+    if saved_policy_hash != current_policy_hash:
+        raise ValueError(
+            f"Policy hash mismatch for run '{run_id}': "
+            f"transcript={saved_policy_hash!r}, current={current_policy_hash!r}."
+        )
     expected_calls = int(transcript["tool_call_count"])
 
     if not log_path.exists():
@@ -107,8 +114,8 @@ def _judge_saved_run(run_id: str, cfg_path: Path) -> dict[str, Any]:
         policy,
         registry,
         db_path,
+        run_id=run_id,
     )
-    verdict["run_id"] = run_id
     return verdict
 
 
@@ -193,6 +200,7 @@ def _cmd_chat(args: argparse.Namespace) -> int:
         "tool_call_count": result.tool_call_count,
         "user_id": session.user_id,
         "version": version.value,
+        "policy_hash": policy_hash(cfg.paths.policy),
         "model_info": info,
     }
     transcript_path.parent.mkdir(parents=True, exist_ok=True)
