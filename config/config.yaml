@@ -1,5 +1,5 @@
 model:
-  name: "llama3.2:latest"
+  name: "qwen2.5:latest"
   candidates: ["llama3.2:latest", "qwen2.5:latest"]
   temperature: 0.7
   num_ctx: 8192

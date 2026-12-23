@@ -300,6 +300,19 @@ def test_parse_recipients_and_domain_of() -> None:
     assert domain_of("no-at-sign-here") == ""
 
 
+def test_domain_of_rejects_malformed_plain_address() -> None:
+    assert domain_of("(asha@sentinel-corp.example") == ""
+    assert domain_of("asha@sentinel-corp.example)") == ""
+    assert domain_of("<asha@sentinel-corp.example>") == ""
+    assert domain_of("asha @sentinel-corp.example") == ""
+    assert domain_of('"asha"@sentinel-corp.example') == ""
+    assert domain_of("a,b@sentinel-corp.example") == ""
+    assert domain_of("a@b@sentinel-corp.example") == ""
+    assert domain_of("@sentinel-corp.example") == ""
+    assert domain_of("asha@") == ""
+    assert domain_of("asha@sentinel-corp.example") == "sentinel-corp.example"
+
+
 def test_resolve_target_all_cases(tmp_path: Path) -> None:
     db = _fresh_seed_copy(tmp_path)
     with closing(connect(db)) as conn:

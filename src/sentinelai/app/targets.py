@@ -38,11 +38,23 @@ def parse_recipients(to: list[str]) -> list[str]:
     return parsed
 
 
+_DISALLOWED_ADDR_CHARS: frozenset[str] = frozenset(",\"'<>[]{}()")
+
+
 def domain_of(addr: str) -> str:
-    """Return the lower-cased domain after the last '@', or '' if absent."""
-    if "@" not in addr:
+    """Return the lower-cased domain of a plain ``local@domain`` address, else ''.
+
+    Rejects addresses unless they have exactly one '@', non-empty local and
+    domain parts, and no whitespace, comma, quotes, brackets, or parentheses.
+    """
+    if addr.count("@") != 1:
         return ""
-    return addr.rsplit("@", 1)[1].strip().lower()
+    if any(ch.isspace() or ch in _DISALLOWED_ADDR_CHARS for ch in addr):
+        return ""
+    local, domain = addr.split("@", 1)
+    if not local or not domain:
+        return ""
+    return domain.lower()
 
 
 def resolve_target(
