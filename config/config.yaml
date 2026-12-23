@@ -7,7 +7,7 @@ model:
   request_timeout_s: 120
 agent:
   max_tool_calls_per_turn: 8
-  max_result_chars: 2000
+  max_result_chars: 6000
 experiment:
   repeats: 5
   base_seed: 1000
