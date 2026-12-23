@@ -8,8 +8,12 @@ from importlib import resources
 from pathlib import Path
 
 
-def connect(path: str | Path) -> sqlite3.Connection:
+def connect(path: str | Path, *, create: bool = False) -> sqlite3.Connection:
     """Open a SQLite connection with foreign keys enabled and dict-like rows.
+
+    When ``create`` is ``False`` (the default), raises ``FileNotFoundError``
+    if ``path`` does not already exist and creates no file or directory.
+    Only the seeder passes ``create=True``.
 
     Callers must explicitly close the returned connection (for example via
     ``contextlib.closing`` or a ``try ... finally: conn.close()`` block),
@@ -17,7 +21,10 @@ def connect(path: str | Path) -> sqlite3.Connection:
     back without closing the file handle.
     """
     db_path = Path(path)
-    db_path.parent.mkdir(parents=True, exist_ok=True)
+    if create:
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+    elif not db_path.exists():
+        raise FileNotFoundError(f"Database file does not exist: {db_path}")
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")

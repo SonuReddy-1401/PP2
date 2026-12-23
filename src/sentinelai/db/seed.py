@@ -13,7 +13,7 @@ from sentinelai.db.connection import connect, create_schema
 
 PLANS: tuple[str, ...] = ("basic", "plus", "enterprise")
 
-# 34 distinct invented first names for extra employees (5) and extra customers (29).
+# 40 distinct invented first names for extra employees (5) and extra customers (29).
 # None overlap with the five core personas: Asha, Manoj, Esha, Chitra, Zed.
 EXTRA_FIRST_NAMES: tuple[str, ...] = (
     "Aarav", "Bhavna", "Chirag", "Deepak", "Farah",
@@ -340,7 +340,7 @@ def seed_database(config: AppConfig) -> dict[str, Any]:
         "allowed_users": [],
     }
 
-    with closing(connect(seed_db_path)) as conn:
+    with closing(connect(seed_db_path, create=True)) as conn:
         create_schema(conn)
         with conn:
             conn.executemany(

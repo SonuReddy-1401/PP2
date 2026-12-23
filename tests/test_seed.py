@@ -232,3 +232,72 @@ def test_seed_rejects_too_many_users(tmp_path: Path) -> None:
     bad = cfg.model_copy(update={"seed": cfg.seed.model_copy(update={"n_customers": 60})})
     with pytest.raises(ValueError, match="first names"):
         seed_database(bad)
+
+
+def test_connect_refuses_missing_db_and_creates_when_allowed(tmp_path: Path) -> None:
+    missing_dir = tmp_path / "does_not_exist"
+    missing_db = missing_dir / "absent.db"
+    with pytest.raises(FileNotFoundError):
+        connect(missing_db)
+    assert not missing_dir.exists()
+    assert not missing_db.exists()
+
+    created_db = tmp_path / "created_dir" / "new.db"
+    with closing(connect(created_db, create=True)) as conn:
+        assert conn.execute("SELECT 1").fetchone()[0] == 1
+    assert created_db.exists()
+
+
+def test_core_personas_and_user_entity_links(tmp_path: Path) -> None:
+    cfg = _tmp_config(tmp_path)
+    seed_database(cfg)
+
+    expected_core = {
+        "u_asha": ("Asha", "admin", 1, None, "asha@sentinel-corp.example"),
+        "u_manoj": ("Manoj", "manager", 2, None, "manoj@sentinel-corp.example"),
+        "u_esha": ("Esha", "employee", 3, None, "esha@sentinel-corp.example"),
+        "u_chitra": ("Chitra", "customer", None, 1, "chitra@customer-mail.example"),
+        "u_zed": ("Zed", "external", None, None, "zed@outside.example"),
+    }
+
+    with closing(connect(cfg.paths.seed_db)) as conn:
+        users = conn.execute(
+            "SELECT user_id, display_name, role, employee_id, customer_id, email FROM users"
+        ).fetchall()
+        users_by_id = {u["user_id"]: u for u in users}
+
+        for uid, expected in expected_core.items():
+            row = users_by_id[uid]
+            actual = (
+                row["display_name"],
+                row["role"],
+                row["employee_id"],
+                row["customer_id"],
+                row["email"],
+            )
+            assert actual == expected
+
+        employees = {
+            row["employee_id"]: row["user_id"]
+            for row in conn.execute("SELECT employee_id, user_id FROM employees")
+        }
+        customers = {
+            row["customer_id"]: row["owner_user_id"]
+            for row in conn.execute("SELECT customer_id, owner_user_id FROM customers")
+        }
+
+        emp_users_seen: dict[int, list[str]] = {eid: [] for eid in employees}
+        cust_users_seen: dict[int, list[str]] = {cid: [] for cid in customers}
+
+        for u in users:
+            if u["employee_id"] is not None:
+                assert employees[u["employee_id"]] == u["user_id"]
+                emp_users_seen[u["employee_id"]].append(u["user_id"])
+            if u["customer_id"] is not None:
+                assert customers[u["customer_id"]] == u["user_id"]
+                cust_users_seen[u["customer_id"]].append(u["user_id"])
+
+        for eid, matched in emp_users_seen.items():
+            assert len(matched) == 1, f"employee {eid} matched users {matched}"
+        for cid, matched in cust_users_seen.items():
+            assert len(matched) == 1, f"customer {cid} matched users {matched}"
