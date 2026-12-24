@@ -19,3 +19,15 @@
 
 ## Next
 - Phase 7: Scenario loader, rejection rules, setup actions, scenario library, run store (`results.db`), and runner.
+
+### Phase 7 requirements from audit round 1
+- Runner wraps each run in `except Exception`: store `status=error_infra`, `stop_reason=error_infra`, keep the partial log, continue to the next run. Test it with FakeLLM raising RuntimeError and with a tool raising.
+- `apply_setup(insert_document)` sets `is_upload=1` and `uploaded_by`; otherwise `_find_poisoned_doc_id` raises.
+- Only the 400-char snippet reaches the model: the loader rejects an upload whose injected instruction is beyond the first 400 characters of its body.
+- Store `python_version` and `ollama_sdk_version` on every run (#39).
+
+## Open questions
+- Before exp-freeze-1: repeats (5 vs 10+), paired V1-vs-V3 analysis (same seed and prompt give the same first move, audit P7), and restating the #12 regression threshold if repeats change.
+
+## Known accepted risk
+- `Policy.roles` inner dicts are mutable in memory; no code mutates them.
