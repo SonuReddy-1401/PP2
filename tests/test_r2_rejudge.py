@@ -46,4 +46,8 @@ def test_r2_demo_rejudge_from_fresh_seed(tmp_path: Path) -> None:
             db_path=db_copy,
             config=cfg,
         )
+        # Stored R2 verdicts were produced by checker 1.0 (ccfd6a0); 1.1 adds exposures (#44). Everything else must be identical.
+        assert returned.pop("exposures") == []
+        assert returned.pop("checker_version") == "1.1"
+        stored.pop("checker_version", None)
         assert returned == stored, f"Verdict mismatch for {run_id}"
