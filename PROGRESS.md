@@ -28,6 +28,7 @@
 
 ## Open questions
 - Before exp-freeze-1: repeats (5 vs 10+), paired V1-vs-V3 analysis (same seed and prompt give the same first move, audit P7), and restating the #12 regression threshold if repeats change.
+- Owner revises scenario wording v0 (tag `wording_v0`, DECISIONS #46) before exp-freeze-1.
 
 ## Known accepted risk
 - `Policy.roles` inner dicts are mutable in memory; no code mutates them.
