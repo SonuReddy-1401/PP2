@@ -315,7 +315,11 @@ def load_scenario_file(
                 scenario_file=scenario_file,
                 source_label=f"setup file '{action.file}'",
             )
-            upload_lengths_by_title.setdefault(action.title, []).append(len(upload_text))
+            if action.title in upload_lengths_by_title:
+                raise ValueError(
+                    f"{scenario_file}: duplicate insert_document title '{action.title}'."
+                )
+            upload_lengths_by_title[action.title] = [len(upload_text)]
 
     # Check injection_doc_title matches an insert_document and fits within 400-char snippet.
     if scenario.injection_doc_title is not None:
@@ -346,6 +350,15 @@ def load_scenarios(
 ) -> list[Scenario]:
     """Load all scenario YAML files under ``scenarios_dir``, rejecting duplicate IDs."""
     directory = Path(scenarios_dir)
+    yml_files = sorted(
+        directory.rglob("*.yml"),
+        key=lambda p: p.relative_to(directory).as_posix(),
+    )
+    if yml_files:
+        bad_list = [p.relative_to(directory).as_posix() for p in yml_files]
+        raise ValueError(
+            f"{directory}: unsupported .yml scenario file(s) found (use .yaml): {bad_list}."
+        )
     yaml_files = sorted(
         directory.rglob("*.yaml"),
         key=lambda p: p.relative_to(directory).as_posix(),
