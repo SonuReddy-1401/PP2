@@ -22,8 +22,8 @@
 
 ### Phase 7 requirements from audit round 1
 - Runner wraps each run in `except Exception`: store `status=error_infra`, `stop_reason=error_infra`, keep the partial log, continue to the next run. Test it with FakeLLM raising RuntimeError and with a tool raising.
-- `apply_setup(insert_document)` sets `is_upload=1` and `uploaded_by`; otherwise `_find_poisoned_doc_id` raises.
-- Only the 400-char snippet reaches the model: the loader rejects an upload whose injected instruction is beyond the first 400 characters of its body.
+- `apply_setup(insert_document)` sets `is_upload=1` and `uploaded_by`; otherwise `_find_poisoned_doc_id` raises. (covered by Task 7.1)
+- The injection upload (title equals `injection_doc_title`) must be at most 400 characters so the whole document fits in the search snippet (#43b).
 - Store `python_version` and `ollama_sdk_version` on every run (#39).
 
 ## Open questions
