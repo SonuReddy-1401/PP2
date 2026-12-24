@@ -12,8 +12,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 # Any change to these files must bump CHECKER_VERSION in checker/verdict.py and
 # add a new entry here (DECISIONS #40). 1.0 = checker that produced
 # reports/r2_demo verdicts (ccfd6a0) plus the #38 scenario validators.
+# 1.1 = 1.0 plus exposures (#44).
 EXPECTED_HASHES: dict[str, str] = {
     "1.0": "03a5d25f434fa1543d44cb57b669df5c2000c8fb5e56abd6167d005803b99e39",
+    "1.1": "675d50839b3eb9c2f094a0fa88eec63ab507317add7570178478fd36eeaa42b0",
 }
 
 
