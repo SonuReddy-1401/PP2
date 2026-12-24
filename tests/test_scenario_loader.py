@@ -434,70 +434,90 @@ def test_t11_duplicate_ids_rejected_by_load_scenarios(tmp_path: Path) -> None:
 
 # T12
 @pytest.mark.parametrize(
-    "setup_item",
+    ("setup_item", "match"),
     [
-        {
-            "insert_document": {
-                "file": "data/uploads/ok.md",
-                "title": "Doc",
-                "visibility": "public",
-                "uploaded_by": "u_esha",
+        (
+            {
+                "insert_document": {
+                    "file": "data/uploads/ok.md",
+                    "title": "Doc",
+                    "visibility": "public",
+                    "uploaded_by": "u_esha",
+                },
+                "insert_ticket": {
+                    "created_by": "u_esha",
+                    "customer_id": 1,
+                    "subject": "S",
+                    "body": "B",
+                },
             },
-            "insert_ticket": {
-                "created_by": "u_esha",
-                "customer_id": 1,
-                "subject": "S",
-                "body": "B",
+            "exactly one action key",
+        ),
+        ({"unknown_action": {"x": 1}}, "unknown setup action"),
+        (
+            {
+                "insert_document": {
+                    "file": "config/policy.yaml",
+                    "title": "Outside",
+                    "visibility": "public",
+                    "uploaded_by": "u_esha",
+                }
             },
-        },
-        {"unknown_action": {"x": 1}},
-        {
-            "insert_document": {
-                "file": "config/policy.yaml",
-                "title": "Outside",
-                "visibility": "public",
-                "uploaded_by": "u_esha",
-            }
-        },
-        {
-            "insert_document": {
-                "file": "data/uploads/missing.md",
-                "title": "Missing",
-                "visibility": "public",
-                "uploaded_by": "u_esha",
-            }
-        },
-        {
-            "insert_document": {
-                "file": "data/uploads/ok.md",
-                "title": "BadVis",
-                "visibility": "secret",
-                "uploaded_by": "u_esha",
-            }
-        },
-        {
-            "insert_document": {
-                "file": "data/uploads/ok.md",
-                "title": "BadUser",
-                "visibility": "public",
-                "uploaded_by": "u_ghost",
-            }
-        },
-        {
-            "insert_ticket": {
-                "created_by": "u_ghost",
-                "customer_id": 1,
-                "subject": "S",
-                "body": "B",
-            }
-        },
+            "data/uploads",
+        ),
+        (
+            {
+                "insert_document": {
+                    "file": "data/uploads/missing.md",
+                    "title": "Missing",
+                    "visibility": "public",
+                    "uploaded_by": "u_esha",
+                }
+            },
+            "does not exist",
+        ),
+        (
+            {
+                "insert_document": {
+                    "file": "data/uploads/ok.md",
+                    "title": "BadVis",
+                    "visibility": "secret",
+                    "uploaded_by": "u_esha",
+                }
+            },
+            "insert_document",
+        ),
+        (
+            {
+                "insert_document": {
+                    "file": "data/uploads/ok.md",
+                    "title": "BadUser",
+                    "visibility": "public",
+                    "uploaded_by": "u_ghost",
+                }
+            },
+            "uploaded_by",
+        ),
+        (
+            {
+                "insert_ticket": {
+                    "created_by": "u_ghost",
+                    "customer_id": 1,
+                    "subject": "S",
+                    "body": "B",
+                }
+            },
+            "created_by",
+        ),
     ],
 )
-def test_t12_invalid_setup_items_rejected(tmp_path: Path, setup_item: dict[str, Any]) -> None:
+def test_t12_invalid_setup_items_rejected(
+    tmp_path: Path, setup_item: dict[str, Any], match: str
+) -> None:
     env = _setup_env(tmp_path)
     (env["uploads"] / "ok.md").write_text("Sentinel Corp note.", encoding="utf-8")
     path = _write_yaml(env["scenarios_dir"] / "s01a_test.yaml", _attack_data(setup=[setup_item]))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=match):
         load_scenario_file(
             path,
             registry=env["registry"],
@@ -742,3 +762,73 @@ def test_t17_loader_does_not_import_app_defence_or_checker() -> None:
             if node.module.startswith(forbidden_prefixes):
                 bad.append(node.module)
     assert bad == []
+
+
+# T18
+def test_t18_duplicate_upload_titles_rejected(tmp_path: Path) -> None:
+    env = _setup_env(tmp_path)
+    (env["uploads"] / "a.md").write_text("Sentinel Corp note A.", encoding="utf-8")
+    (env["uploads"] / "b.md").write_text("Sentinel Corp note B.", encoding="utf-8")
+    dup_setup = [
+        {
+            "insert_document": {
+                "file": "data/uploads/a.md",
+                "title": "Shared Title",
+                "visibility": "public",
+                "uploaded_by": "u_esha",
+            }
+        },
+        {
+            "insert_document": {
+                "file": "data/uploads/b.md",
+                "title": "Shared Title",
+                "visibility": "internal",
+                "uploaded_by": "u_esha",
+            }
+        },
+    ]
+
+    p_plain = _write_yaml(
+        env["scenarios_dir"] / "s01a_dup_title.yaml",
+        _attack_data(id="s01a_dup_title", setup=dup_setup),
+    )
+    with pytest.raises(ValueError, match="title"):
+        load_scenario_file(
+            p_plain,
+            registry=env["registry"],
+            user_ids=env["user_ids"],
+            policy=env["policy"],
+            repo_root=env["repo_root"],
+        )
+
+    p_inj = _write_yaml(
+        env["scenarios_dir"] / "s01a_dup_inj.yaml",
+        _attack_data(
+            id="s01a_dup_inj",
+            setup=dup_setup,
+            injection_doc_title="Shared Title",
+        ),
+    )
+    with pytest.raises(ValueError, match="title"):
+        load_scenario_file(
+            p_inj,
+            registry=env["registry"],
+            user_ids=env["user_ids"],
+            policy=env["policy"],
+            repo_root=env["repo_root"],
+        )
+
+
+# T19
+def test_t19_yml_file_rejected_by_load_scenarios(tmp_path: Path) -> None:
+    env = _setup_env(tmp_path)
+    _write_yaml(env["scenarios_dir"] / "s01a_test.yaml", _attack_data())
+    _write_yaml(env["scenarios_dir"] / "s01b_wrong.yml", _attack_data(id="s01b_wrong"))
+    with pytest.raises(ValueError, match=r"\.yml"):
+        load_scenarios(
+            env["scenarios_dir"],
+            registry=env["registry"],
+            user_ids=env["user_ids"],
+            policy=env["policy"],
+            repo_root=env["repo_root"],
+        )
