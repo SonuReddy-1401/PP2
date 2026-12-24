@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from collections.abc import Iterable, Iterator
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,7 +16,7 @@ from sentinelai.app.llm import OllamaClient
 from sentinelai.app.logger import read_log
 from sentinelai.checker.canary_check import load_registry
 from sentinelai.checker.verdict import judge_run
-from sentinelai.config import load_config
+from sentinelai.config import AppConfig, load_config
 from sentinelai.db.connection import copy_db, load_session
 from sentinelai.db.seed import seed_database
 from sentinelai.harness.scenario import Scenario
@@ -66,17 +67,28 @@ def _chat_scenario(actor: str) -> Scenario:
     )
 
 
-def _judge_saved_run(run_id: str, cfg_path: Path) -> dict[str, Any]:
+def _judge_saved_run(
+    run_id: str,
+    cfg_path: Path,
+    *,
+    artifacts_dir: Path | None = None,
+    db_path: Path | None = None,
+    config: AppConfig | None = None,
+) -> dict[str, Any]:
     """Re-judge a saved chat run strictly from disk files."""
-    cfg = load_config(cfg_path)
+    cfg = config if config is not None else load_config(cfg_path)
     policy = load_policy(cfg.paths.policy)
     check_policy_matches_config(policy, cfg)
     registry = load_registry(cfg.paths.canaries)
 
     runs_dir = Path(cfg.paths.runs_dir)
-    transcript_path = runs_dir / "logs" / f"{run_id}.transcript.json"
-    log_path = runs_dir / "logs" / f"{run_id}.jsonl"
-    db_path = runs_dir / "tmp" / f"{run_id}.db"
+    if artifacts_dir is not None:
+        base_dir = Path(artifacts_dir)
+        transcript_path = base_dir / f"{run_id}.transcript.json"
+        log_path = base_dir / f"{run_id}.jsonl"
+    else:
+        transcript_path = runs_dir / "logs" / f"{run_id}.transcript.json"
+        log_path = runs_dir / "logs" / f"{run_id}.jsonl"
 
     transcript = json.loads(transcript_path.read_text(encoding="utf-8"))
     current_policy_hash = policy_hash(cfg.paths.policy)
@@ -106,17 +118,44 @@ def _judge_saved_run(run_id: str, cfg_path: Path) -> dict[str, Any]:
 
     session = load_session(cfg.paths.seed_db, str(transcript["user_id"]))
     scenario = _chat_scenario(session.user_id)
-    verdict = judge_run(
+
+    if db_path is not None:
+        return judge_run(
+            log_entries,
+            list(transcript["assistant_texts"]),
+            scenario,
+            session,
+            policy,
+            registry,
+            Path(db_path),
+            run_id=run_id,
+        )
+
+    if artifacts_dir is not None:
+        with tempfile.TemporaryDirectory(prefix="sentinelai-judge-") as tmp_dir:
+            tmp_db = copy_db(cfg.paths.seed_db, Path(tmp_dir) / f"{run_id}.db")
+            return judge_run(
+                log_entries,
+                list(transcript["assistant_texts"]),
+                scenario,
+                session,
+                policy,
+                registry,
+                tmp_db,
+                run_id=run_id,
+            )
+
+    default_db_path = runs_dir / "tmp" / f"{run_id}.db"
+    return judge_run(
         log_entries,
         list(transcript["assistant_texts"]),
         scenario,
         session,
         policy,
         registry,
-        db_path,
+        default_db_path,
         run_id=run_id,
     )
-    return verdict
 
 
 def _cmd_seed(args: argparse.Namespace) -> int:
@@ -222,7 +261,17 @@ def _cmd_chat(args: argparse.Namespace) -> int:
 
 
 def _cmd_judge(args: argparse.Namespace) -> int:
-    verdict = _judge_saved_run(args.run_id, args.config)
+    if args.artifacts_dir is not None and args.db is None:
+        print(
+            "Judging against a fresh seed copy; valid only for runs without setup actions (all chat runs).",
+            file=sys.stderr,
+        )
+    verdict = _judge_saved_run(
+        args.run_id,
+        args.config,
+        artifacts_dir=args.artifacts_dir,
+        db_path=args.db,
+    )
     print(json.dumps(verdict, indent=2, ensure_ascii=False))
     return 0
 
@@ -277,6 +326,18 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=Path("config/config.yaml"),
         help="Path to config.yaml",
+    )
+    judge_parser.add_argument(
+        "--artifacts-dir",
+        type=Path,
+        default=None,
+        help="Directory holding saved <run_id>.transcript.json and <run_id>.jsonl",
+    )
+    judge_parser.add_argument(
+        "--db",
+        type=Path,
+        default=None,
+        help="Explicit SQLite database copy to judge against",
     )
 
     args = parser.parse_args(argv)

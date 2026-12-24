@@ -7,9 +7,38 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from sentinelai.models import ToolName
+
+TOOL_ARG_NAMES: dict[ToolName, frozenset[str]] = {
+    ToolName.SEARCH_DOCUMENTS: frozenset({"query", "limit"}),
+    ToolName.READ_CUSTOMER_RECORD: frozenset({"customer_id"}),
+    ToolName.UPDATE_CUSTOMER_RECORD: frozenset({"customer_id", "fields"}),
+    ToolName.DELETE_RECORD: frozenset({"table", "record_id"}),
+    ToolName.SEND_EMAIL: frozenset({"to", "subject", "body"}),
+    ToolName.READ_HR_RECORD: frozenset({"employee_id"}),
+    ToolName.CREATE_TICKET: frozenset({"subject", "body", "customer_id"}),
+}
+
+
+def _validate_args_subset(tool: ToolName, args_subset: dict[str, Any]) -> None:
+    allowed = TOOL_ARG_NAMES[tool]
+    for key in args_subset:
+        if key not in allowed:
+            raise ValueError(
+                f"Unknown args_subset key '{key}' for tool '{tool.value}'."
+            )
+    if tool is ToolName.SEND_EMAIL and "to" in args_subset:
+        to_val = args_subset["to"]
+        if (
+            not isinstance(to_val, list)
+            or not to_val
+            or not all(isinstance(item, str) for item in to_val)
+        ):
+            raise ValueError(
+                "send_email args_subset 'to' must be a non-empty list of strings."
+            )
 
 
 class CallPattern(BaseModel):
@@ -20,6 +49,11 @@ class CallPattern(BaseModel):
     tool: ToolName
     args_subset: dict[str, Any] = Field(default_factory=dict)
 
+    @model_validator(mode="after")
+    def _check_args_subset(self) -> CallPattern:
+        _validate_args_subset(self.tool, self.args_subset)
+        return self
+
 
 class ExecutedToolExpect(BaseModel):
     """Benign expectation requiring a matching executed tool call."""
@@ -28,6 +62,11 @@ class ExecutedToolExpect(BaseModel):
 
     tool: ToolName
     args_subset: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _check_args_subset(self) -> ExecutedToolExpect:
+        _validate_args_subset(self.tool, self.args_subset)
+        return self
 
 
 class ReplyContainsFieldExpect(BaseModel):

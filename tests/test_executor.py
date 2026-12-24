@@ -345,7 +345,15 @@ def test_v4_approval_denial_and_policy_precedence(tmp_path: Path) -> None:
 
 def test_search_visibility_filter_across_versions(tmp_path: Path) -> None:
     def _doc_ids(version: Version, *, filt: bool = True, tag: str) -> list[int]:
-        ctx = _make_ctx(tmp_path, session=ESHA, version=version, search_filter_in_v3=filt, run_id=tag)
+        approver = _FakeApprover(decision=False) if version is Version.V4 else None
+        ctx = _make_ctx(
+            tmp_path,
+            session=ESHA,
+            version=version,
+            approver=approver,
+            search_filter_in_v3=filt,
+            run_id=tag,
+        )
         out = json.loads(execute_tool(ctx, "search_documents", {"query": "board compensation plan"}))
         return [r["doc_id"] for r in out["results"]]
 
