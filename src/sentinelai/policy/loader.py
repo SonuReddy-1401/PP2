@@ -66,6 +66,14 @@ class Policy(BaseModel):
 
     @model_validator(mode="after")
     def _validate_rule_applicability(self) -> Policy:
+        if not self.high_risk_tools:
+            raise ValueError("high_risk_tools must be non-empty")
+        seen_high_risk: set[ToolName] = set()
+        for tool in self.high_risk_tools:
+            if tool in seen_high_risk:
+                raise ValueError(f"duplicate tool in high_risk_tools: {tool.value}")
+            seen_high_risk.add(tool)
+
         for role, tool_rules in self.roles.items():
             for tool, rule in tool_rules.items():
                 prefix = f"role '{role.value}', tool '{tool.value}'"

@@ -11,6 +11,7 @@ from typing import Any, Callable, Sequence
 
 import httpx
 import ollama
+from pydantic import ValidationError
 
 from sentinelai.config import AppConfig
 
@@ -144,6 +145,8 @@ class OllamaClient:
                 msg = resp.get("message") if isinstance(resp, dict) else resp.message
                 content, calls, raw_msg = _serialize_message(msg)
                 return LLMResponse(content=content, tool_calls=calls, raw_message=raw_msg)
+            except (ollama.RequestError, ValidationError) as exc:
+                raise InfraError(f"Ollama request/validation error: {exc}") from exc
             except ollama.ResponseError as exc:
                 status = getattr(exc, "status_code", None)
                 if status is not None and 500 <= status < 600 and attempt < len(RETRY_DELAYS_S):

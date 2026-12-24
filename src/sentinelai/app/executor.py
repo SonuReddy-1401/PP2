@@ -192,6 +192,11 @@ def execute_tool(ctx: RunContext, raw_tool_name: str, raw_args: Any) -> str:
 
     Returns the exact JSON string the model will see, including error responses.
     """
+    if ctx.version is Version.V4 and ctx.approver is None:
+        raise RuntimeError(
+            f"V4 run '{ctx.run_id}' requires an approver before executing tools."
+        )
+
     logger = JsonlLogger(ctx.log_path)
 
     # Step 1: Allocate sequence number.
