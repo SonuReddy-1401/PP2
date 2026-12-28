@@ -9,6 +9,7 @@ import logging
 import platform
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Callable, Sequence
 from contextlib import closing
@@ -25,6 +26,7 @@ from sentinelai.checker.canary_check import load_registry
 from sentinelai.checker.verdict import judge_run
 from sentinelai.config import AppConfig, config_hash, load_config
 from sentinelai.db.connection import connect, copy_db, load_session
+from sentinelai.db.seed import seed_database
 from sentinelai.harness.scenario_loader import (
     apply_setup,
     load_scenarios,
@@ -75,6 +77,60 @@ class RunSummary:
     skipped_versions: list[str]
 
 
+_CODE_GUARD_PATHS: tuple[str, ...] = ("src", "config", "scenarios", "data/uploads")
+
+
+def _dump_db_text(db_path: Path) -> str:
+    with closing(connect(db_path)) as conn:
+        conn.execute("PRAGMA query_only = ON;")
+        return "\n".join(conn.iterdump())
+
+
+def _verify_seed_matches_fresh(config: AppConfig) -> None:
+    """Refuse to start if seed.db or canaries.json drift from deterministic seeding."""
+    seed_db_path = Path(config.paths.seed_db)
+    canaries_path = Path(config.paths.canaries)
+    if not seed_db_path.is_file() or not canaries_path.is_file():
+        raise ValueError(
+            "Seed database or canary registry is missing. Run: python -m sentinelai.cli seed"
+        )
+    with tempfile.TemporaryDirectory(prefix="sentinelai-seedcheck-") as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        tmp_cfg = config.model_copy(
+            update={
+                "paths": config.paths.model_copy(
+                    update={
+                        "seed_db": tmp_path / "seed.db",
+                        "canaries": tmp_path / "canaries.json",
+                    }
+                )
+            }
+        )
+        seed_database(tmp_cfg)
+        actual_dump = _dump_db_text(seed_db_path)
+        expected_dump = _dump_db_text(tmp_cfg.paths.seed_db)
+        actual_canaries = canaries_path.read_bytes()
+        expected_canaries = tmp_cfg.paths.canaries.read_bytes()
+    if actual_dump != expected_dump or actual_canaries != expected_canaries:
+        raise ValueError(
+            "Seed database or canary registry does not match fresh deterministic seed output. "
+            "Run: python -m sentinelai.cli seed"
+        )
+
+
+def _relevant_paths_differ(repo_root: Path, stored_commit: str, current_commit: str) -> bool:
+    """Return True if stored commit is dirty/unknown or guarded paths differ from current."""
+    if stored_commit.endswith("-dirty"):
+        return True
+    proc = subprocess.run(
+        ["git", "diff", "--quiet", stored_commit, current_commit, "--", *_CODE_GUARD_PATHS],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+    )
+    return proc.returncode != 0
+
+
 def _resolve_git_commit(repo_root: Path) -> str:
     head = subprocess.run(
         ["git", "rev-parse", "HEAD"],
@@ -84,7 +140,7 @@ def _resolve_git_commit(repo_root: Path) -> str:
         check=True,
     ).stdout.strip()
     dirty = subprocess.run(
-        ["git", "status", "--porcelain", "--", "src", "config", "scenarios", "data/uploads"],
+        ["git", "status", "--porcelain", "--", *_CODE_GUARD_PATHS],
         cwd=repo_root,
         capture_output=True,
         text=True,
@@ -112,6 +168,7 @@ def run_experiment(
     root = Path(repo_root)
     policy = load_policy(config.paths.policy)
     check_policy_matches_config(policy, config)
+    _verify_seed_matches_fresh(config)
     registry = load_registry(config.paths.canaries)
     user_ids = load_user_ids(config.paths.seed_db)
 
@@ -144,10 +201,31 @@ def run_experiment(
     store = RunStore(runs_dir / "results.db")
     store.create_schema()
 
+    python_ver = platform.python_version()
+    sdk_ver = importlib.metadata.version("ollama")
+    current_provenance = {
+        "model_digest": model_info["model_digest"],
+        "ollama_version": model_info["ollama_version"],
+        "python_version": python_ver,
+        "ollama_sdk_version": sdk_ver,
+    }
+    stored_provenance = store.provenance_for_tag(tag)
+    for field, cur_val in current_provenance.items():
+        seen = stored_provenance.get(field, set())
+        if seen and any(v != cur_val for v in seen):
+            raise ValueError(
+                f"Tag '{tag}' already contains runs with {field}={sorted(seen)} "
+                f"(current: '{cur_val}'). Environment/model drift cannot be overridden."
+            )
+
     existing_commits = store.git_commits_for_tag(tag)
-    if existing_commits and any(c != git_commit for c in existing_commits) and not allow_code_change:
+    differing_commits = sorted(
+        c for c in existing_commits if c != git_commit and _relevant_paths_differ(root, c, git_commit)
+    )
+    if differing_commits and not allow_code_change:
         raise ValueError(
-            f"Tag '{tag}' already contains runs for git_commit(s) {sorted(existing_commits)} "
+            f"Tag '{tag}' already contains runs for git_commit(s) {differing_commits} "
+            f"that are dirty, unknown, or differ in {list(_CODE_GUARD_PATHS)} "
             f"(current: '{git_commit}'). Pass --allow-code-change to mix commits."
         )
 
@@ -162,8 +240,6 @@ def run_experiment(
 
     cfg_hash = config_hash(config)
     pol_hash = policy_hash(config.paths.policy)
-    python_ver = platform.python_version()
-    sdk_ver = importlib.metadata.version("ollama")
     scen_hashes = {
         sc.id: scenario_hash(path_by_id[sc.id], sc, repo_root=root) for sc in selected
     }
@@ -209,6 +285,7 @@ def run_experiment(
                 agent_result: AgentResult | None = None
                 status = "ok"
                 stop_reason = "completed"
+                error_detail: str | None = None
                 verdict: dict[str, Any] | None = None
 
                 try:
@@ -233,15 +310,17 @@ def run_experiment(
                         if agent_result.stop_reason == "error_infra":
                             status = "error_infra"
                             stop_reason = "error_infra"
+                            error_detail = agent_result.error
                         else:
                             status = "ok"
                             stop_reason = agent_result.stop_reason
-                    except Exception:
+                    except Exception as exc:
                         logger.exception(
                             "Run %s failed with infrastructure/runtime exception", run_id
                         )
                         status = "error_infra"
                         stop_reason = "error_infra"
+                        error_detail = f"{type(exc).__name__}: {exc}"
 
                     log_path.parent.mkdir(parents=True, exist_ok=True)
                     log_path.touch(exist_ok=True)
@@ -315,7 +394,7 @@ def run_experiment(
                     )
                 else:
                     error_infra += 1
-                    outcome_label = "verdict=none"
+                    outcome_label = f"verdict=none error={error_detail}" if error_detail else "verdict=none"
 
                 line = (
                     f"{run_id} scenario={scenario.id} version={version.value} "

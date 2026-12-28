@@ -150,6 +150,21 @@ class RunStore:
             ).fetchall()
         return {str(row["git_commit"]) for row in rows}
 
+    def provenance_for_tag(self, tag: str) -> dict[str, set[str]]:
+        """Return distinct runtime/model provenance values stored under ``tag``."""
+        fields = ("model_digest", "ollama_version", "python_version", "ollama_sdk_version")
+        with closing(self._open()) as conn:
+            return {
+                field: {
+                    str(row[field])
+                    for row in conn.execute(
+                        f"SELECT DISTINCT {field} FROM runs WHERE tag = ?",
+                        (tag,),
+                    ).fetchall()
+                }
+                for field in fields
+            }
+
     def save_run(
         self,
         run_row: dict[str, Any],
