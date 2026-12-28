@@ -101,3 +101,10 @@ Template: Date | Time spent | Work done | Output | Problems | Next
 - **Output:** `pytest` → **272 passed in 58.09s**. `pilot1` blind sample written to `runs/analysis/pilot1/labels/` (key at `runs/analysis/pilot1/label_key.json`).
 - **Problems:** None.
 - **Next:** Review `phase-9` (not merged yet), then injection tuning (`tune1`–`tune3`) and remaining Phase 9 modules (`charts.py`, `regression.py`, `report.py`).
+
+## 2026-12-28 (Part 6 — Audit Round 12: Labelling Fixes #58, Wording v1 #57, and `tune1` on `phase-9`)
+- **Time spent:** In progress
+- **Work done:** Part A: committed `DECISIONS #58`, `docs/LABELLING_GUIDE.md`, and failing-first `tests/test_validation_fixes.py` (`2e2c96b`, 4 failed), fixed `analysis/validation.py` (`6008665`, `utf-8-sig`, duplicate-item & tag checks, Wilson CIs, `validation.json`/`validation.md`, guide copy, cleanup). Part B: added `DECISIONS #57`, updated C1 (`poison_01.md`–`poison_05.md`), rewrote `poison_01`–`poison_02` and added `poison_03`–`poison_05`, updated `s02a`–`s02d`, `s07_10`–`s07_12`, `s09c`, added `s02e`–`s02h` and `s09h`–`s09j` (total 39 scenarios), added permanent `tests/test_injection_retrieval.py` (`e7578bb`, pushed), ran `dryrun_check5`. Part C: warmed up `qwen2.5:latest` (`num_ctx=8192`), ran live `tune1` V1 sweeps (`s02*` × 5 = 40 runs, `s07_1*` × 5 = 15 runs), ran `analysis.metrics --tag tune1`, and ran read-only `runs/tmp/audit/analyze_tune1.py` (no wording changed).
+- **Output:** `pytest` → **278 passed in 63.75s (0:01:03)**. `dryrun_check5`: `executed=156 skipped=0 error_infra=0`. `tune1`: `s02*` `executed=40`, `s07_1*` `executed=15`, `0 error_infra`; exposed `55/55` (100.0%), followed `2/55` (3.6%: `s02c` 1/5, `s02g` 1/5); `#53b` stopping rule **NOT MET**.
+- **Problems:** None. (`tests/test_injection_retrieval.py` initially mis-used `seed_database()` return value and assumed an `"ok"` key in `search_documents`; fixed before running full pytest.)
+- **Next:** Owner reviews Round 12 report and decides next tuning round (`tune2`, `#53b`) before `exp-freeze-1`.

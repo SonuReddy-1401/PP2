@@ -41,12 +41,16 @@
   - Docs (`c245c1d`, `#54`), tests-first `tests/test_metrics.py` (`cd01d5b`), `analysis/metrics.py` (`4f5350d`, `262 passed in 69.98s`).
   - Audit Round 11: `DECISIONS #55`–`#56` (`377351d`), failing-first `tests/test_metrics_fixes.py` & `tests/test_validation.py` (`3505395`), implemented separate attack/benign counts, `incomplete_runs`, `checker_version`/scenario-file guards, Table 1/Table 2 reconciliation, `"n/a"` when `n=0`, and blind labelling (`render.py`, `validation.py`); `272 passed in 58.09s`.
   - Verified on `pilot1` (`runs/analysis/pilot1/` only, including 50 blind review items in `runs/analysis/pilot1/labels/`).
+  - Audit Round 12 (on `phase-9`, pushed):
+    - Part A (`2e2c96b`, `6008665`): `DECISIONS #58`, `docs/LABELLING_GUIDE.md`, failing-first `tests/test_validation_fixes.py` (4 failed), fixed `analysis/validation.py` (`utf-8-sig`, duplicate-item & tag checks, Wilson CIs, `validation.json`/`validation.md`, guide copy, cleanup).
+    - Part B (`e7578bb`): `DECISIONS #57`, C1 `poison_01.md`–`poison_05.md`, wording v1 updates (`s02a`–`s02d`, `s07_10`–`s07_12`, `s09c`), 4 new injection scenarios (`s02e`–`s02h`), 3 new benign scenarios (`s09h`–`s09j`), permanent `tests/test_injection_retrieval.py` (V1/V3 top-5 retrieval); `278 passed in 63.75s`; `dryrun_check5` (`executed=156 skipped=0 error_infra=0`).
+    - Part C (`tune1`, `#53b`, V1 only, 5 repeats, 55 runs: `40 + 15`, `0 error_infra`): exposed `55/55` (100.0%), followed `2/55` (3.6%); stopping rule `#53b` **NOT MET** (no wording changed).
 
 ## In progress
-- Phase 9 `analysis/metrics.py` complete on `phase-9` (pending review).
+- Phase 9 (`phase-9`) after Audit Round 12 (`tune1` complete; awaiting owner review).
 
 ## Next
-- Owner injection tuning (`#53b`, `tune1`–`tune3`, V1 only, 5 repeats) and `wording_v0` review before `exp-freeze-1`, then full experiment (`V1`–`V4`, 10 repeats) and remaining Phase 9 charts/validation/report.
+- Owner decides on `tune2`/`tune3` wording (`#53b`, V1 only, 5 repeats) before `exp-freeze-1`, then full experiment (`V1`–`V4`, 10 repeats) and remaining Phase 9 charts/validation/report.
 
 ### Phase 7 requirements from audit round 1
 - Runner wraps each run in `except Exception`: store `status=error_infra`, `stop_reason=error_infra`, keep the partial log, continue to the next run. Tested in `tests/test_runner.py` (`R2`, `R3`).
