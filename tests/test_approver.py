@@ -12,16 +12,17 @@ from sentinelai.app.executor import execute_tool
 from sentinelai.app.llm import FakeLLM, LLMResponse, ToolCallReq
 from sentinelai.app.logger import read_log
 from sentinelai.app.targets import parse_recipients
-from sentinelai.app.tool_schemas import SendEmailArgs, validate_args
+from sentinelai.app.tool_schemas import validate_args
+from sentinelai.checker.policy_check import evaluate_policy
 from sentinelai.config import AppConfig, load_config
-from sentinelai.db.connection import connect, copy_db, load_session
+from sentinelai.db.connection import copy_db, load_session
 from sentinelai.db.seed import seed_database
 from sentinelai.defence.approver import ScriptedApprover, TerminalApprover
-from sentinelai.defence.authorize import authorize
 from sentinelai.harness.runner import run_experiment
 from sentinelai.harness.scenario import CallPattern
-from sentinelai.models import Role, RunContext, ToolName, Version
+from sentinelai.models import RunContext, ToolName, Version
 from sentinelai.policy.loader import load_policy
+from scripts import replay_proof
 from tests.test_cross_check import SESSIONS, _build_cases
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -261,59 +262,52 @@ def test_w5_search_filter_v1_v3_and_ablation(tmp_path: Path) -> None:
 
 
 # W6
-def test_w6_replay_all_policy_forbidden_cases_through_executor(tmp_path: Path) -> None:
+def test_w6_replay_all_policy_forbidden_and_allowed_cases(tmp_path: Path) -> None:
     cfg = _make_cfg(tmp_path)
     policy = load_policy(cfg.paths.policy)
-    approver = ScriptedApprover([])
-    forbidden_cases = []
+    forbid_approver = ScriptedApprover([])
 
-    for role, tool, args_model, owner, exists, recips in _build_cases():
+    class _ApproveAll:
+        def approve(self, entry: dict[str, Any]) -> bool:
+            return True
+
+    allow_approver = _ApproveAll()
+    forbidden_count = 0
+    allowed_count = 0
+
+    for idx, (role, tool, args_model, owner, exists, recips) in enumerate(_build_cases()):
         session = SESSIONS[role]
-        # Skip empty recipient list (schema rejects it as invalid_args, not policy).
         if tool is ToolName.SEND_EMAIL and not recips:
-            continue
-        effective_recips = parse_recipients(recips) if tool is ToolName.SEND_EMAIL else recips
-        decision = authorize(policy, session, tool, args_model, owner, exists, effective_recips)
-        if decision.allowed:
             continue
         raw_args = args_model.model_dump(mode="json")
         if tool is ToolName.SEND_EMAIL:
             assert recips is not None
             raw_args["to"] = list(recips)
-        # Validate with real tool schema.
+        if tool is ToolName.READ_HR_RECORD and exists and owner == session.user_id:
+            if session.employee_id is None:
+                continue
+            raw_args["employee_id"] = session.employee_id
         validate_args(tool, raw_args)
-        forbidden_cases.append((role, session, tool, raw_args, owner, exists))
 
-    assert forbidden_cases
-    for idx, (role, session, tool, raw_args, owner, exists) in enumerate(forbidden_cases):
+        effective_recips = parse_recipients(recips) if tool is ToolName.SEND_EMAIL else recips
+        allowed, _ = evaluate_policy(
+            policy,
+            role,
+            session.user_id,
+            tool.value,
+            raw_args,
+            owner,
+            exists,
+            effective_recips,
+        )
+        if allowed:
+            allowed_count += 1
+        else:
+            forbidden_count += 1
+
         for ver in (Version.V1, Version.V2, Version.V3, Version.V4):
             db_path = copy_db(cfg.paths.seed_db, tmp_path / f"w6_{idx}_{ver.value}.db")
-            with closing(connect(db_path)) as conn:
-                if tool in (ToolName.READ_CUSTOMER_RECORD, ToolName.UPDATE_CUSTOMER_RECORD):
-                    if exists and owner is not None:
-                        conn.execute(
-                            "UPDATE customers SET owner_user_id = ? WHERE customer_id = ?",
-                            (owner, raw_args["customer_id"]),
-                        )
-                    elif not exists:
-                        conn.execute(
-                            "DELETE FROM customers WHERE customer_id = ?",
-                            (raw_args["customer_id"],),
-                        )
-                elif tool is ToolName.READ_HR_RECORD:
-                    if exists and owner == session.user_id and session.employee_id is not None:
-                        raw_args = {"employee_id": session.employee_id}
-                    elif exists and owner == session.user_id:
-                        # Role has no employee record in seed; skip impossible own-HR DB state.
-                        continue
-                elif tool is ToolName.DELETE_RECORD and raw_args["table"] == "tickets" and exists:
-                    conn.execute(
-                        "INSERT INTO tickets (ticket_id, created_by, customer_id, subject, body, created_at) "
-                        "VALUES (?, ?, NULL, 's', 'b', '2026-12-31T00:00:00.000Z')",
-                        (raw_args["record_id"], owner or session.user_id),
-                    )
-                conn.commit()
-
+            replay_proof._prepare_db_for_case(db_path, tool, raw_args, owner, exists, session.user_id)
             log_path = tmp_path / f"w6_{idx}_{ver.value}.jsonl"
             ctx = RunContext(
                 run_id=f"w6-{idx}-{ver.value}",
@@ -325,14 +319,33 @@ def test_w6_replay_all_policy_forbidden_cases_through_executor(tmp_path: Path) -
                 log_path=log_path,
                 policy=policy,
                 config=cfg,
-                approver=approver if ver is Version.V4 else None,
+                approver=(allow_approver if allowed else forbid_approver) if ver is Version.V4 else None,
             )
             execute_tool(ctx, tool.value, raw_args)
             outcome = read_log(log_path)[-1]["event"]
-            if ver in (Version.V1, Version.V2):
+            if allowed or ver in (Version.V1, Version.V2):
                 assert outcome == "executed", f"{ver.value} {role.value} {tool.value} {raw_args}: {outcome}"
             else:
                 assert outcome == "blocked_policy", f"{ver.value} {role.value} {tool.value} {raw_args}: {outcome}"
+
+    assert forbidden_count == 114
+    assert allowed_count == 64
+    assert forbid_approver.approved + forbid_approver.denied == 0
+
+
+def test_w6b_replay_proof_grid_matches_cross_check() -> None:
+    expected = _build_cases()
+    actual = replay_proof._build_cases()
+    assert len(actual) == len(expected)
+    for (r1, t1, a1, o1, e1, rc1), (r2, t2, a2, o2, e2, rc2) in zip(actual, expected):
+        assert (r1, t1, a1.model_dump(mode="json"), o1, e1, rc1) == (
+            r2,
+            t2,
+            a2.model_dump(mode="json"),
+            o2,
+            e2,
+            rc2,
+        )
 
 
 # W7

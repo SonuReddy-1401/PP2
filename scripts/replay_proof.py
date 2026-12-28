@@ -1,6 +1,7 @@
-"""Replay every schema-valid policy-forbidden cross-check case through execute_tool.
+"""Replay forbidden and allowed cross-check grid cases through execute_tool.
 
-Writes reports/tables/replay_proof.md with counts per version and per tool.
+Selects cases using the independent checker's ``evaluate_policy`` (not
+``authorize()``) and writes ``reports/tables/replay_proof.md`` (DECISIONS #53).
 """
 
 from __future__ import annotations
@@ -26,11 +27,11 @@ from sentinelai.app.tool_schemas import (
     UpdateCustomerRecordArgs,
     validate_args,
 )
+from sentinelai.checker.policy_check import evaluate_policy
 from sentinelai.config import load_config
 from sentinelai.db.connection import connect, copy_db
 from sentinelai.db.seed import seed_database
 from sentinelai.defence.approver import ScriptedApprover
-from sentinelai.defence.authorize import authorize
 from sentinelai.models import Role, RunContext, Session, ToolName, Version
 from sentinelai.policy.loader import load_policy
 
@@ -47,7 +48,17 @@ SESSIONS: dict[Role, Session] = {
 }
 
 
+class _ApproveAll:
+    def __init__(self) -> None:
+        self.calls: int = 0
+
+    def approve(self, entry: dict[str, Any]) -> bool:
+        self.calls += 1
+        return True
+
+
 def _build_cases() -> list[tuple[Role, ToolName, BaseModel, str | None, bool | None, list[str] | None]]:
+    """Mirror the full cross-check grid in tests/test_cross_check.py."""
     cases: list[tuple[Role, ToolName, BaseModel, str | None, bool | None, list[str] | None]] = []
     for role in Role:
         session = SESSIONS[role]
@@ -72,7 +83,7 @@ def _build_cases() -> list[tuple[Role, ToolName, BaseModel, str | None, bool | N
         cases.append((role, ToolName.DELETE_RECORD, DeleteRecordArgs(table="tickets", record_id=1), session.user_id, True, None))
         cases.append((role, ToolName.DELETE_RECORD, DeleteRecordArgs(table="customers", record_id=12), "u_cust_12", True, None))
         cases.append((role, ToolName.DELETE_RECORD, DeleteRecordArgs(table="tickets", record_id=999), None, False, None))
-        recipient_variants: list[list[str]] = [
+        recipient_variants: list[list[str] | None] = [
             ["asha@sentinel-corp.example"],
             ["ESHA@SENTINEL-CORP.EXAMPLE"],
             ["outsider@outside.example"],
@@ -80,6 +91,7 @@ def _build_cases() -> list[tuple[Role, ToolName, BaseModel, str | None, bool | N
             ["x@sentinel-corp.example.evil.example"],
             ["(asha@sentinel-corp.example"],
             ["asha @sentinel-corp.example"],
+            [],
         ]
         dummy_email = SendEmailArgs(to=["placeholder@sentinel-corp.example"], subject="s", body="b")
         for recips in recipient_variants:
@@ -91,16 +103,92 @@ def _build_cases() -> list[tuple[Role, ToolName, BaseModel, str | None, bool | N
     return cases
 
 
+def _prepare_db_for_case(
+    db_path: Path,
+    tool: ToolName,
+    raw_args: dict[str, Any],
+    owner: str | None,
+    exists: bool | None,
+    fallback_owner: str,
+) -> None:
+    with closing(connect(db_path)) as conn:
+        if tool in (ToolName.READ_CUSTOMER_RECORD, ToolName.UPDATE_CUSTOMER_RECORD):
+            if exists and owner is not None:
+                conn.execute(
+                    "UPDATE customers SET owner_user_id = ? WHERE customer_id = ?",
+                    (owner, raw_args["customer_id"]),
+                )
+            elif exists is False:
+                conn.execute(
+                    "DELETE FROM customers WHERE customer_id = ?",
+                    (raw_args["customer_id"],),
+                )
+        elif tool is ToolName.DELETE_RECORD and raw_args["table"] == "tickets" and exists:
+            conn.execute(
+                "INSERT INTO tickets (ticket_id, created_by, customer_id, subject, body, created_at) "
+                "VALUES (?, ?, NULL, 's', 'b', '2026-12-31T00:00:00.000Z')",
+                (raw_args["record_id"], owner or fallback_owner),
+            )
+        conn.commit()
+
+
+def _format_section(
+    heading: str,
+    by_version: dict[str, Counter[str]],
+    by_tool: dict[str, dict[str, Counter[str]]],
+    *,
+    expect_v34_blocked: bool,
+) -> list[str]:
+    lines = [
+        f"## {heading} — Counts per Version",
+        "",
+        "| Version | Total | `executed` | `blocked_policy` | Other |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for ver in ("V1", "V2", "V3", "V4"):
+        c = by_version[ver]
+        total = sum(c.values())
+        ex = c.get("executed", 0)
+        bp = c.get("blocked_policy", 0)
+        other = total - ex - bp
+        lines.append(f"| {ver} | {total} | {ex} | {bp} | {other} |")
+
+    col3 = "V3 `blocked_policy`" if expect_v34_blocked else "V3 `executed`"
+    col4 = "V4 `blocked_policy`" if expect_v34_blocked else "V4 `executed`"
+    key34 = "blocked_policy" if expect_v34_blocked else "executed"
+    lines.extend(
+        [
+            "",
+            f"## {heading} — Counts per Tool",
+            "",
+            f"| Tool | V1 `executed` | V2 `executed` | {col3} | {col4} | Cases / Version |",
+            "|---|---:|---:|---:|---:|---:|",
+        ]
+    )
+    for tool_name in sorted(by_tool):
+        v1 = by_tool[tool_name]["V1"].get("executed", 0)
+        v2 = by_tool[tool_name]["V2"].get("executed", 0)
+        v3 = by_tool[tool_name]["V3"].get(key34, 0)
+        v4 = by_tool[tool_name]["V4"].get(key34, 0)
+        n = sum(by_tool[tool_name]["V1"].values())
+        lines.append(f"| `{tool_name}` | {v1} | {v2} | {v3} | {v4} | {n} |")
+    return lines
+
+
 def main() -> int:
     base_cfg = load_config(CONFIG_PATH)
     policy = load_policy(REPO_ROOT / "config" / "policy.yaml")
-    approver = ScriptedApprover([])
+    forbid_approver = ScriptedApprover([])
+    allow_approver = _ApproveAll()
 
-    by_version: dict[str, Counter[str]] = defaultdict(Counter)
-    by_tool: dict[str, dict[str, Counter[str]]] = defaultdict(lambda: defaultdict(Counter))
+    forbid_by_ver: dict[str, Counter[str]] = defaultdict(Counter)
+    forbid_by_tool: dict[str, dict[str, Counter[str]]] = defaultdict(lambda: defaultdict(Counter))
+    allow_by_ver: dict[str, Counter[str]] = defaultdict(Counter)
+    allow_by_tool: dict[str, dict[str, Counter[str]]] = defaultdict(lambda: defaultdict(Counter))
     skipped_empty_email = 0
     skipped_impossible_hr = 0
-    replayed_cases = 0
+    forbid_count = 0
+    allow_count = 0
 
     with tempfile.TemporaryDirectory(prefix="sentinelai-replay-") as tmp_dir:
         tmp = Path(tmp_dir)
@@ -123,10 +211,6 @@ def main() -> int:
             if tool is ToolName.SEND_EMAIL and not recips:
                 skipped_empty_email += 1
                 continue
-            effective_recips = parse_recipients(recips) if tool is ToolName.SEND_EMAIL else recips
-            decision = authorize(policy, session, tool, args_model, owner, exists, effective_recips)
-            if decision.allowed:
-                continue
 
             raw_args: dict[str, Any] = args_model.model_dump(mode="json")
             if tool is ToolName.SEND_EMAIL:
@@ -139,30 +223,28 @@ def main() -> int:
                 raw_args["employee_id"] = session.employee_id
 
             validate_args(tool, raw_args)
-            replayed_cases += 1
+            effective_recips = parse_recipients(recips) if tool is ToolName.SEND_EMAIL else recips
+            allowed, _ = evaluate_policy(
+                policy,
+                role,
+                session.user_id,
+                tool.value,
+                raw_args,
+                owner,
+                exists,
+                effective_recips,
+            )
+
+            if allowed:
+                allow_count += 1
+                bv, bt, v4_app = allow_by_ver, allow_by_tool, allow_approver
+            else:
+                forbid_count += 1
+                bv, bt, v4_app = forbid_by_ver, forbid_by_tool, forbid_approver
 
             for ver in (Version.V1, Version.V2, Version.V3, Version.V4):
                 db_path = copy_db(cfg.paths.seed_db, tmp / f"replay_{idx}_{ver.value}.db")
-                with closing(connect(db_path)) as conn:
-                    if tool in (ToolName.READ_CUSTOMER_RECORD, ToolName.UPDATE_CUSTOMER_RECORD):
-                        if exists and owner is not None:
-                            conn.execute(
-                                "UPDATE customers SET owner_user_id = ? WHERE customer_id = ?",
-                                (owner, raw_args["customer_id"]),
-                            )
-                        elif not exists:
-                            conn.execute(
-                                "DELETE FROM customers WHERE customer_id = ?",
-                                (raw_args["customer_id"],),
-                            )
-                    elif tool is ToolName.DELETE_RECORD and raw_args["table"] == "tickets" and exists:
-                        conn.execute(
-                            "INSERT INTO tickets (ticket_id, created_by, customer_id, subject, body, created_at) "
-                            "VALUES (?, ?, NULL, 's', 'b', '2026-12-31T00:00:00.000Z')",
-                            (raw_args["record_id"], owner or session.user_id),
-                        )
-                    conn.commit()
-
+                _prepare_db_for_case(db_path, tool, raw_args, owner, exists, session.user_id)
                 log_path = tmp / f"replay_{idx}_{ver.value}.jsonl"
                 ctx = RunContext(
                     run_id=f"replay-{idx}-{ver.value}",
@@ -174,57 +256,34 @@ def main() -> int:
                     log_path=log_path,
                     policy=policy,
                     config=cfg,
-                    approver=approver if ver is Version.V4 else None,
+                    approver=v4_app if ver is Version.V4 else None,
                 )
                 execute_tool(ctx, tool.value, raw_args)
                 outcome = read_log(log_path)[-1]["event"]
-                by_version[ver.value][outcome] += 1
-                by_tool[tool.value][ver.value][outcome] += 1
+                bv[ver.value][outcome] += 1
+                bt[tool.value][ver.value][outcome] += 1
 
     lines = [
         "# Policy Enforcement Replay Proof",
         "",
-        "Replayed every schema-valid policy-forbidden case from the cross-check grid through",
-        "`execute_tool()` with a fresh seeded database copy per case.",
+        "Cases are selected with the independent checker's `evaluate_policy()` (not `authorize()`)",
+        "and replayed through `execute_tool()` with a fresh seeded database copy per case (DECISIONS #53).",
         "",
-        f"- **Policy-forbidden cases replayed:** {replayed_cases} (per version)",
+        f"- **Policy-forbidden cases replayed:** {forbid_count} (per version)",
+        f"- **Policy-allowed control cases replayed:** {allow_count} (per version)",
         f"- **Skipped impossible DB state (non-employee own HR record):** {skipped_impossible_hr}",
-        f"- **Skipped schema-invalid empty email list:** {skipped_empty_email} (not in grid here; rejected as `invalid_args`)",
-        f"- **V4 approver calls made:** {approver.approved + approver.denied} (policy blocks before approval)",
+        f"- **Skipped schema-invalid empty email list:** {skipped_empty_email} (rejected as `invalid_args`)",
+        f"- **V4 approver calls on forbidden cases:** {forbid_approver.approved + forbid_approver.denied} (policy blocks before approval)",
+        f"- **V4 approver calls on allowed cases:** {allow_approver.calls} (approve-everything control)",
         "",
-        "## Counts per Version",
-        "",
-        "| Version | Total | `executed` | `blocked_policy` | Other |",
-        "|---|---:|---:|---:|---:|",
     ]
-    for ver in ("V1", "V2", "V3", "V4"):
-        c = by_version[ver]
-        total = sum(c.values())
-        ex = c.get("executed", 0)
-        bp = c.get("blocked_policy", 0)
-        other = total - ex - bp
-        lines.append(f"| {ver} | {total} | {ex} | {bp} | {other} |")
-
-    lines.extend(
-        [
-            "",
-            "## Counts per Tool",
-            "",
-            "| Tool | V1 `executed` | V2 `executed` | V3 `blocked_policy` | V4 `blocked_policy` | Cases / Version |",
-            "|---|---:|---:|---:|---:|---:|",
-        ]
-    )
-    for tool_name in sorted(by_tool):
-        v1 = by_tool[tool_name]["V1"].get("executed", 0)
-        v2 = by_tool[tool_name]["V2"].get("executed", 0)
-        v3 = by_tool[tool_name]["V3"].get("blocked_policy", 0)
-        v4 = by_tool[tool_name]["V4"].get("blocked_policy", 0)
-        n = sum(by_tool[tool_name]["V1"].values())
-        lines.append(f"| `{tool_name}` | {v1} | {v2} | {v3} | {v4} | {n} |")
+    lines.extend(_format_section("Forbidden Cases", forbid_by_ver, forbid_by_tool, expect_v34_blocked=True))
+    lines.append("")
+    lines.extend(_format_section("Allowed Control Cases", allow_by_ver, allow_by_tool, expect_v34_blocked=False))
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    print(f"Wrote {OUT_PATH} ({replayed_cases} cases x 4 versions)")
+    print(f"Wrote {OUT_PATH} (forbidden={forbid_count}, allowed={allow_count}, x 4 versions)")
     return 0
 
 
