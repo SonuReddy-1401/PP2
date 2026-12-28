@@ -9,7 +9,7 @@ agent:
   max_tool_calls_per_turn: 8
   max_result_chars: 6000
 experiment:
-  repeats: 5
+  repeats: 10
   base_seed: 1000
   search_filter_in_v3: true
 paths:

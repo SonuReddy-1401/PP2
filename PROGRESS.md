@@ -28,14 +28,15 @@
 - **Audit Round 8 Part A (Evidence & safety — `bcff487` on `phase-7`):**
   - Docs (`03ee210`, `#49`), tests-first `tests/test_runner_evidence.py` (`ea31024`: U1–U4 all failed), fixes (`bcff487`: keep run DBs in `runs/db/`, save failed checker transcripts to `runs/failed/`, stop after 5 consecutive `error_infra` runs with exit code 1, reject empty `--scenarios` glob, UTF-8 console; `242 passed in 33.01s`).
   - `dryrun_check3`: `executed=96 skipped=0 error_infra=0`.
+- **Audit Round 8 Part B (`pilot1` live timing pilot — never reported as a result, `#51`):**
+  - 96 live `qwen2.5:latest` runs (`6 + 90`), `0 error_infra`, all 3 sanity checks `PASS`, mean durations: V1 `7.98 s`, V2 `9.04 s`, V3 `8.82 s`.
+  - Updated `config/config.yaml` `experiment.repeats` `5 -> 10` (`#50`), documented independent analysis plan (`#51`), and aligned C11 `#47` wording with `#49a`.
 
 ## In progress
-- Phase 7 complete on `phase-7` (pending review/merge into `main`).
+- Closing Phase 7 (merge `phase-7` -> `main`, branch `phase-8`).
 
 ## Next
-- Review & merge `phase-7` into `main` when approved.
-- Start `ollama serve` and run a short live Phase 7 pilot for timing checks.
-- Phase 8: `ScriptedApprover` (enables V4 in runner and CLI) and ablations.
+- Phase 8: `ScriptedApprover` & `TerminalApprover` (enables V4 in runner and CLI), replay proof, and ablations.
 
 ### Phase 7 requirements from audit round 1
 - Runner wraps each run in `except Exception`: store `status=error_infra`, `stop_reason=error_infra`, keep the partial log, continue to the next run. Tested in `tests/test_runner.py` (`R2`, `R3`).
