@@ -25,7 +25,7 @@ sentinelai/                     (repo root)
     harness/   scenario.py  scenario_loader.py  store.py  runner.py
     analysis/  metrics.py  charts.py  validation.py  regression.py  report.py  render.py
   tests/
-  runs/       (git-ignored: results.db, logs/, db/, failed/, tmp/)
+  runs/       (git-ignored: results.db, logs/, db/, failed/, tmp/, analysis/)
   reports/    tables/ (incl. replay_proof.md)  figures/  labels/  r2_demo/
 ```
 
