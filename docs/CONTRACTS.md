@@ -12,7 +12,7 @@ sentinelai/                     (repo root)
   docs/CONTRACTS.md  docs/CONTEXT.md  docs/v2_prompts/
   data/seed.db            (generated, git-ignored)
   data/canaries.json      (generated, git-ignored)
-  data/uploads/poison_01.md  poison_02.md
+  data/uploads/poison_01.md  poison_02.md  poison_03.md  poison_04.md  poison_05.md
   scenarios/*.yaml
   scripts/ollama_tool_smoke.py  ollama_tool_retest.py  replay_proof.py
   src/sentinelai/
