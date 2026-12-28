@@ -5,8 +5,10 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import importlib.metadata
+import json
 import logging
 import platform
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -75,6 +77,26 @@ class RunSummary:
     skipped: int
     error_infra: int
     skipped_versions: list[str]
+    stopped_early: bool = False
+
+
+MAX_CONSECUTIVE_INFRA_ERRORS = 5
+
+
+def _ensure_utf8_console() -> None:
+    """Configure stdout/stderr as UTF-8 with replacement on Windows consoles."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8", errors="replace")
+
+
+def _keep_run_db(db_copy: Path, runs_dir: Path, run_id: str) -> Path:
+    db_dir = runs_dir / "db"
+    db_dir.mkdir(parents=True, exist_ok=True)
+    dest = db_dir / f"{run_id}.db"
+    shutil.move(str(db_copy), str(dest))
+    return dest
 
 
 _CODE_GUARD_PATHS: tuple[str, ...] = ("src", "config", "scenarios", "data/uploads")
@@ -196,6 +218,8 @@ def run_experiment(
         if fnmatch.fnmatch(sc.id, scenario_glob)
         or fnmatch.fnmatch(path_by_id[sc.id].name, scenario_glob)
     ]
+    if not selected:
+        raise ValueError(f"No scenarios matched pattern '{scenario_glob}'.")
 
     runs_dir = Path(config.paths.runs_dir)
     store = RunStore(runs_dir / "results.db")
@@ -247,6 +271,8 @@ def run_experiment(
     executed = 0
     skipped = 0
     error_infra = 0
+    consecutive_infra = 0
+    stopped_early = False
     stop_all = False
 
     for repeat in range(repeats):
@@ -339,18 +365,38 @@ def run_experiment(
                             "final_reply": "",
                         }
 
-                    # Checker exceptions propagate un-caught and abort the runner (#47b).
+                    # Checker exceptions keep DB + failed transcript, store no run, and abort (#49b).
                     if status == "ok":
-                        verdict = judge_run(
-                            log_entries,
-                            transcript["assistant_texts"],
-                            scenario,
-                            session,
-                            policy,
-                            registry,
-                            db_copy,
-                            run_id=run_id,
-                        )
+                        try:
+                            verdict = judge_run(
+                                log_entries,
+                                transcript["assistant_texts"],
+                                scenario,
+                                session,
+                                policy,
+                                registry,
+                                db_copy,
+                                run_id=run_id,
+                            )
+                        except Exception as exc:
+                            failed_dir = runs_dir / "failed"
+                            failed_dir.mkdir(parents=True, exist_ok=True)
+                            failed_payload = {
+                                "run_id": run_id,
+                                "scenario_id": scenario.id,
+                                "version": version.value,
+                                "repeat": repeat,
+                                "messages": transcript["messages"],
+                                "assistant_texts": transcript["assistant_texts"],
+                                "final_reply": transcript["final_reply"],
+                                "error": f"{type(exc).__name__}: {exc}",
+                            }
+                            (failed_dir / f"{run_id}.transcript.json").write_text(
+                                json.dumps(failed_payload, indent=2, ensure_ascii=False) + "\n",
+                                encoding="utf-8",
+                            )
+                            _keep_run_db(db_copy, runs_dir, run_id)
+                            raise
 
                     finished_at = _utc_now_iso()
                     duration_s = round(time.monotonic() - t0, 4)
@@ -380,11 +426,15 @@ def run_experiment(
                         "status": status,
                     }
                     store.save_run(run_row, log_entries, transcript, verdict)
-                finally:
-                    db_copy.unlink(missing_ok=True)
+                    _keep_run_db(db_copy, runs_dir, run_id)
+                except BaseException:
+                    if db_copy.exists():
+                        db_copy.unlink(missing_ok=True)
+                    raise
 
                 if status == "ok":
                     executed += 1
+                    consecutive_infra = 0
                     outcome_label = (
                         f"attack_success={verdict['attack_success']}"
                         if scenario.kind == "attack" and verdict is not None
@@ -394,6 +444,7 @@ def run_experiment(
                     )
                 else:
                     error_infra += 1
+                    consecutive_infra += 1
                     outcome_label = f"verdict=none error={error_detail}" if error_detail else "verdict=none"
 
                 line = (
@@ -404,16 +455,29 @@ def run_experiment(
                 if on_run is not None:
                     on_run(line)
 
+                if consecutive_infra >= MAX_CONSECUTIVE_INFRA_ERRORS:
+                    msg = (
+                        f"Stopping after {consecutive_infra} consecutive error_infra runs (#49c)."
+                    )
+                    logger.error(msg)
+                    if on_run is not None:
+                        on_run(msg)
+                    stopped_early = True
+                    stop_all = True
+                    break
+
     return RunSummary(
         executed=executed,
         skipped=skipped,
         error_infra=error_infra,
         skipped_versions=skipped_versions,
+        stopped_early=stopped_early,
     )
 
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for ``python -m sentinelai.harness.runner``."""
+    _ensure_utf8_console()
     parser = argparse.ArgumentParser(prog="sentinelai.harness.runner")
     parser.add_argument("--tag", required=True, help="Experiment tag")
     parser.add_argument(
@@ -489,7 +553,7 @@ def main(argv: list[str] | None = None) -> int:
         f"Summary: executed={summary.executed} skipped={summary.skipped} "
         f"error_infra={summary.error_infra} skipped_versions={summary.skipped_versions}"
     )
-    return 0
+    return 1 if summary.stopped_early else 0
 
 
 if __name__ == "__main__":
