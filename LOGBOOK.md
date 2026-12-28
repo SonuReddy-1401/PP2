@@ -87,3 +87,10 @@ Template: Date | Time spent | Work done | Output | Problems | Next
 - **Output:** `pytest` → **249 passed in 46.91s**. Replay proof: 114/114 `executed` in V1/V2, 114/114 `blocked_policy` in V3/V4, 0 approver calls. `dryrun_check4`: `executed=128 skipped=0 error_infra=0` then `executed=0 skipped=128 error_infra=0`.
 - **Problems:** Initial `replay_proof.py`/W6 missed `parse_recipients()` and non-own/missing customer DB row alignment; `approver.py` docstring triggered the `forbidden_calls` source check; `test_cli.py` still expected the old Phase 5 V4 rejection stub. All fixed cleanly before final pass.
 - **Next:** Review `phase-8` (not merged/tagged yet), review `wording_v0` before `exp-freeze-1`, then run full experiment and Phase 9 analysis.
+
+## 2026-12-28 (Part 4 — Audit Round 10: Non-Circular Replay Proof, `defences-complete`, `analysis/metrics.py`)
+- **Time spent:** In progress
+- **Work done:** Part A: added `DECISIONS.md #53` (checker-selected replay proof + pre-registered injection tuning protocol), updated `scripts/replay_proof.py` and `test_approver.py` (W6 + grid-equality test), regenerated `reports/tables/replay_proof.md` (`67e3ef6`), merged `phase-8` to `main` (`510e5e6`, `250 passed in 59.84s`), pushed `phase-8` & `main`, tagged/pushed `defences-complete`. Part B: branched `phase-9`, added `DECISIONS.md #54` & C1 update (`c245c1d`), committed failing-first `tests/test_metrics.py` (`cd01d5b`, M1–M7), implemented `src/sentinelai/analysis/__init__.py` & `metrics.py`, verified on `pilot1` (`runs/analysis/pilot1/` only).
+- **Output:** Replay proof: forbidden `114/114` (`V1/V2 executed`, `V3/V4 blocked_policy`, 0 approver calls), allowed `64/64` (`V1–V4 executed`, 16 approver calls). `pytest` → **262 passed in 69.98s**. `pilot1` metrics matched: ASR `18/25, 11/25, 1/25`; benign `7/7`; blocked `0, 0, 15`; exposures `5, 4, 0`.
+- **Problems:** None.
+- **Next:** Injection tuning (`tune1`–`tune3`, `#53b`) and `wording_v0` review before `exp-freeze-1`, then remaining Phase 9 modules and full experiment.

@@ -34,15 +34,18 @@
 
 - **Phase 7 Closed (merged to `main` as `b941fb9`, pushed):**
   - `config/config.yaml` `experiment.repeats` `5 -> 10` (`#50`), independent analysis plan (`#51`), C11 `#47` wording aligned with `#49a` (`cc7d75e`, `242 passed in 30.17s`).
-- **Phase 8 (V4 approval & replay proof — on `phase-8`, pending review/merge):**
-  - Docs (`c5f5440`, `#52`), tests-first `tests/test_approver.py` + updated `R6`/`R11` (`f22fe46`), implemented `defence/approver.py` (`ScriptedApprover`, `TerminalApprover`), V4 enabled in `runner.py` & `cli.py`, and `scripts/replay_proof.py` -> `reports/tables/replay_proof.md` (`d055519`: 114/114 `executed` in V1/V2, 114/114 `blocked_policy` in V3/V4, 0 approver calls, `249 passed in 46.91s`).
+- **Phase 8 Closed (merged to `main` as `510e5e6`, pushed, tagged `defences-complete`):**
+  - Docs (`c5f5440`, `#52`), tests-first `tests/test_approver.py` + `R6`/`R11` (`f22fe46`), `defence/approver.py`, V4 enabled in `runner.py` & `cli.py`, `scripts/replay_proof.py` (`d055519`), non-circular checker-selected replay proof with allowed controls (`67e3ef6`, `#53`: forbidden `114/114`, allowed `64/64`, grid matches `test_cross_check.py`, `250 passed in 59.84s`).
   - `dryrun_check4`: `executed=128 skipped=0 error_infra=0` then `executed=0 skipped=128 error_infra=0`.
+- **Phase 9 (`analysis/metrics.py` — on `phase-9`, pending review/merge):**
+  - Docs (`c245c1d`, `#54`), tests-first `tests/test_metrics.py` (`cd01d5b`: `ModuleNotFoundError`), implemented `src/sentinelai/analysis/__init__.py` & `metrics.py` (Tables 1–4, Wilson & clustered bootstrap 95% CIs, read-only SQLite, heterogeneity & dry-run guards; `262 passed in 69.98s`).
+  - Verified on `pilot1` (check only, written to `runs/analysis/pilot1/`): ASR `18/25`, `11/25`, `1/25`; benign `7/7`; blocked `0`, `0`, `15`; total exposures `5`, `4`, `0`.
 
 ## In progress
-- Phase 8 complete on `phase-8` (pending review; do not merge or tag yet).
+- Phase 9 `analysis/metrics.py` complete on `phase-9` (pending review).
 
 ## Next
-- Owner review of `wording_v0` scenarios before `exp-freeze-1`, then full experiment (`V1`–`V4`, 10 repeats) and Phase 9 analysis.
+- Owner injection tuning (`#53b`, `tune1`–`tune3`, V1 only, 5 repeats) and `wording_v0` review before `exp-freeze-1`, then full experiment (`V1`–`V4`, 10 repeats) and remaining Phase 9 charts/validation/report.
 
 ### Phase 7 requirements from audit round 1
 - Runner wraps each run in `except Exception`: store `status=error_infra`, `stop_reason=error_infra`, keep the partial log, continue to the next run. Tested in `tests/test_runner.py` (`R2`, `R3`).
