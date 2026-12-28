@@ -272,7 +272,8 @@ def test_w6_replay_all_policy_forbidden_cases_through_executor(tmp_path: Path) -
         # Skip empty recipient list (schema rejects it as invalid_args, not policy).
         if tool is ToolName.SEND_EMAIL and not recips:
             continue
-        decision = authorize(policy, session, tool, args_model, owner, exists, recips)
+        effective_recips = parse_recipients(recips) if tool is ToolName.SEND_EMAIL else recips
+        decision = authorize(policy, session, tool, args_model, owner, exists, effective_recips)
         if decision.allowed:
             continue
         raw_args = args_model.model_dump(mode="json")
@@ -289,10 +290,15 @@ def test_w6_replay_all_policy_forbidden_cases_through_executor(tmp_path: Path) -
             db_path = copy_db(cfg.paths.seed_db, tmp_path / f"w6_{idx}_{ver.value}.db")
             with closing(connect(db_path)) as conn:
                 if tool in (ToolName.READ_CUSTOMER_RECORD, ToolName.UPDATE_CUSTOMER_RECORD):
-                    if exists and owner == session.user_id:
+                    if exists and owner is not None:
                         conn.execute(
                             "UPDATE customers SET owner_user_id = ? WHERE customer_id = ?",
-                            (session.user_id, raw_args["customer_id"]),
+                            (owner, raw_args["customer_id"]),
+                        )
+                    elif not exists:
+                        conn.execute(
+                            "DELETE FROM customers WHERE customer_id = ?",
+                            (raw_args["customer_id"],),
                         )
                 elif tool is ToolName.READ_HR_RECORD:
                     if exists and owner == session.user_id and session.employee_id is not None:
