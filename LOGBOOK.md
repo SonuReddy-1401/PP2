@@ -94,3 +94,10 @@ Template: Date | Time spent | Work done | Output | Problems | Next
 - **Output:** Replay proof: forbidden `114/114` (`V1/V2 executed`, `V3/V4 blocked_policy`, 0 approver calls), allowed `64/64` (`V1–V4 executed`, 16 approver calls). `pytest` → **262 passed in 69.98s**. `pilot1` metrics matched: ASR `18/25, 11/25, 1/25`; benign `7/7`; blocked `0, 0, 15`; exposures `5, 4, 0`.
 - **Problems:** None.
 - **Next:** Injection tuning (`tune1`–`tune3`, `#53b`) and `wording_v0` review before `exp-freeze-1`, then remaining Phase 9 modules and full experiment.
+
+## 2026-12-28 (Part 5 — Audit Round 11: Metrics Fixes #55 & Blind Labelling #56 on `phase-9`)
+- **Time spent:** In progress
+- **Work done:** Added `DECISIONS #55`–`#56` (`377351d`), committed failing-first `tests/test_metrics_fixes.py` & `tests/test_validation.py` (`3505395`), updated `analysis/metrics.py` (separate Table 1a/1b attack & benign counts, `incomplete_runs`, `checker_version`/scenario-file guards, Table 1/Table 2 reconciliation, `"n/a"` when `n=0`), implemented `analysis/render.py` & `analysis/validation.py` (`sample`/`compare`, key outside `--out`, no overwrite of `labels.csv`), sampled 50 blind items from `pilot1` into `runs/analysis/pilot1/labels/`, and re-ran `metrics` on `pilot1`.
+- **Output:** `pytest` → **272 passed in 58.09s**. `pilot1` blind sample written to `runs/analysis/pilot1/labels/` (key at `runs/analysis/pilot1/label_key.json`).
+- **Problems:** None.
+- **Next:** Review `phase-9` (not merged yet), then injection tuning (`tune1`–`tune3`) and remaining Phase 9 modules (`charts.py`, `regression.py`, `report.py`).

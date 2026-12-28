@@ -37,9 +37,10 @@
 - **Phase 8 Closed (merged to `main` as `510e5e6`, pushed, tagged `defences-complete`):**
   - Docs (`c5f5440`, `#52`), tests-first `tests/test_approver.py` + `R6`/`R11` (`f22fe46`), `defence/approver.py`, V4 enabled in `runner.py` & `cli.py`, `scripts/replay_proof.py` (`d055519`), non-circular checker-selected replay proof with allowed controls (`67e3ef6`, `#53`: forbidden `114/114`, allowed `64/64`, grid matches `test_cross_check.py`, `250 passed in 59.84s`).
   - `dryrun_check4`: `executed=128 skipped=0 error_infra=0` then `executed=0 skipped=128 error_infra=0`.
-- **Phase 9 (`analysis/metrics.py` — on `phase-9`, pending review/merge):**
-  - Docs (`c245c1d`, `#54`), tests-first `tests/test_metrics.py` (`cd01d5b`: `ModuleNotFoundError`), implemented `src/sentinelai/analysis/__init__.py` & `metrics.py` (Tables 1–4, Wilson & clustered bootstrap 95% CIs, read-only SQLite, heterogeneity & dry-run guards; `262 passed in 69.98s`).
-  - Verified on `pilot1` (check only, written to `runs/analysis/pilot1/`): ASR `18/25`, `11/25`, `1/25`; benign `7/7`; blocked `0`, `0`, `15`; total exposures `5`, `4`, `0`.
+- **Phase 9 (`analysis/metrics.py`, `render.py`, `validation.py` — on `phase-9`, pending review/merge):**
+  - Docs (`c245c1d`, `#54`), tests-first `tests/test_metrics.py` (`cd01d5b`), `analysis/metrics.py` (`4f5350d`, `262 passed in 69.98s`).
+  - Audit Round 11: `DECISIONS #55`–`#56` (`377351d`), failing-first `tests/test_metrics_fixes.py` & `tests/test_validation.py` (`3505395`), implemented separate attack/benign counts, `incomplete_runs`, `checker_version`/scenario-file guards, Table 1/Table 2 reconciliation, `"n/a"` when `n=0`, and blind labelling (`render.py`, `validation.py`); `272 passed in 58.09s`.
+  - Verified on `pilot1` (`runs/analysis/pilot1/` only, including 50 blind review items in `runs/analysis/pilot1/labels/`).
 
 ## In progress
 - Phase 9 `analysis/metrics.py` complete on `phase-9` (pending review).
