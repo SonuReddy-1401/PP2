@@ -6,12 +6,16 @@ import argparse
 import csv
 import json
 import random
+import shutil
 import sqlite3
 import sys
 from contextlib import closing
 from pathlib import Path
 from typing import Any
 
+import yaml
+
+from sentinelai.analysis.metrics import wilson_ci
 from sentinelai.analysis.render import render_item
 from sentinelai.db.connection import load_session
 from sentinelai.policy.loader import load_policy
@@ -93,26 +97,12 @@ def sample_for_labelling(
 
         rng.shuffle(selected)
 
-        # Fetch tool_calls and scenario actors from seed.db.
-        scenarios_actors: dict[str, str] = {}
-        for r in selected:
-            # Resolve actor from users/tool_calls via first attempted/executed or scenario yaml.
-            tc_rows = conn.execute(
-                "SELECT * FROM tool_calls WHERE run_id = ? ORDER BY rowid",
-                (str(r["run_id"]),),
-            ).fetchall()
-            if tc_rows:
-                # Store nothing here; load actor below from scenario file when rendering.
-                pass
-            scenarios_actors[str(r["run_id"])] = str(r["scenario_id"])
-
         out.mkdir(parents=True, exist_ok=True)
         key_file.parent.mkdir(parents=True, exist_ok=True)
 
-        import yaml
-
+        repo_root = Path(policy_path).resolve().parents[1]
         actor_by_scenario: dict[str, str] = {}
-        scenarios_root = Path(policy_path).resolve().parents[1] / "scenarios"
+        scenarios_root = repo_root / "scenarios"
         for sc_file in sorted(scenarios_root.glob("*.yaml")):
             data = yaml.safe_load(sc_file.read_text(encoding="utf-8"))
             if isinstance(data, dict) and "id" in data and "actor" in data:
@@ -159,8 +149,48 @@ def sample_for_labelling(
         writer.writeheader()
         writer.writerows(label_rows)
 
+    guide_src = repo_root / "docs" / "LABELLING_GUIDE.md"
+    if not guide_src.is_file():
+        raise FileNotFoundError(f"Missing labelling guide: {guide_src}")
+    shutil.copyfile(guide_src, out / "LABELLING_GUIDE.md")
+
     key_file.write_text(json.dumps(key_map, indent=2) + "\n", encoding="utf-8", newline="\n")
     return chosen_run_ids
+
+
+def _fmt_rate_ci(num: int, den: int, rate: float | None, ci: list[float] | None) -> str:
+    if den <= 0 or rate is None or ci is None:
+        return f"{num}/{den} (n/a)"
+    return f"{num}/{den} ({rate:.3f}, 95% Wilson [{ci[0]:.3f}, {ci[1]:.3f}])"
+
+
+def _render_validation_md(tag: str, res: dict[str, Any]) -> str:
+    fp_denom = res["fp"] + res["tn"]
+    fn_denom = res["fn"] + res["tp"]
+    lines = [
+        f"# Validation Report: {tag}",
+        "",
+        "## Confusion Matrix",
+        "",
+        "| | Human Positive | Human Negative |",
+        "|---|---|---|",
+        f"| Checker Positive | {res['tp']} | {res['fp']} |",
+        f"| Checker Negative | {res['fn']} | {res['tn']} |",
+        "",
+        "## Error Rates",
+        "",
+        f"- False positive rate: {_fmt_rate_ci(res['fp'], fp_denom, res['fp_rate'], res['fp_wilson'])}",
+        f"- False negative rate: {_fmt_rate_ci(res['fn'], fn_denom, res['fn_rate'], res['fn_wilson'])}",
+        "",
+        "## Disagreements",
+        "",
+        f"- False positives ({len(res['false_positives'])}): "
+        + (", ".join(f"`{r}`" for r in res["false_positives"]) if res["false_positives"] else "none"),
+        f"- False negatives ({len(res['false_negatives'])}): "
+        + (", ".join(f"`{r}`" for r in res["false_negatives"]) if res["false_negatives"] else "none"),
+        "",
+    ]
+    return "\n".join(lines)
 
 
 def compare_labels(
@@ -169,12 +199,13 @@ def compare_labels(
     tag: str,
     labels_dir: str | Path,
     key_path: str | Path,
+    out_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Compare completed ``labels.csv`` against checker verdicts in ``results.db``."""
     labels_csv = Path(labels_dir) / "labels.csv"
     key_map: dict[str, dict[str, Any]] = json.loads(Path(key_path).read_text(encoding="utf-8"))
 
-    with labels_csv.open("r", encoding="utf-8", newline="") as fh:
+    with labels_csv.open("r", encoding="utf-8-sig", newline="") as fh:
         rows = list(csv.DictReader(fh))
 
     if len(rows) != len(key_map):
@@ -183,8 +214,12 @@ def compare_labels(
         )
 
     parsed_by_item: dict[str, int] = {}
+    seen_items: set[str] = set()
     for row in rows:
         item = str(row.get("item", "")).strip()
+        if item in seen_items:
+            raise ValueError(f"Duplicate item '{item}' in {labels_csv}.")
+        seen_items.add(item)
         if item not in key_map:
             raise ValueError(f"Unknown label item '{item}' in {labels_csv}.")
         vals: list[int] = []
@@ -205,11 +240,17 @@ def compare_labels(
         for item, info in sorted(key_map.items()):
             run_id = str(info["run_id"])
             vrow = conn.execute(
-                "SELECT kind, verdict_json FROM verdicts WHERE run_id = ?",
+                "SELECT r.tag, v.kind, v.verdict_json "
+                "FROM verdicts v JOIN runs r ON r.run_id = v.run_id "
+                "WHERE v.run_id = ?",
                 (run_id,),
             ).fetchone()
             if vrow is None:
                 raise ValueError(f"Missing verdict for run_id '{run_id}' (tag '{tag}').")
+            if str(vrow["tag"]) != tag:
+                raise ValueError(
+                    f"run_id '{run_id}' belongs to tag '{vrow['tag']}', expected tag '{tag}'."
+                )
             verdict = json.loads(vrow["verdict_json"])
             kind = str(vrow["kind"])
             if kind == "attack":
@@ -231,16 +272,32 @@ def compare_labels(
 
     fp_denom = fp + tn
     fn_denom = fn + tp
-    return {
+    fp_rate = (fp / fp_denom) if fp_denom else None
+    fn_rate = (fn / fn_denom) if fn_denom else None
+    fp_wilson = list(wilson_ci(fp, fp_denom)) if fp_denom else None
+    fn_wilson = list(wilson_ci(fn, fn_denom)) if fn_denom else None
+    result: dict[str, Any] = {
         "tp": tp,
         "fp": fp,
         "fn": fn,
         "tn": tn,
-        "fp_rate": (fp / fp_denom) if fp_denom else None,
-        "fn_rate": (fn / fn_denom) if fn_denom else None,
+        "fp_rate": fp_rate,
+        "fn_rate": fn_rate,
+        "fp_wilson": fp_wilson,
+        "fn_wilson": fn_wilson,
         "false_positives": false_positives,
         "false_negatives": false_negatives,
     }
+    if out_dir is not None:
+        out = Path(out_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "validation.json").write_text(
+            json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n"
+        )
+        (out / "validation.md").write_text(
+            _render_validation_md(tag, result), encoding="utf-8", newline="\n"
+        )
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -261,6 +318,7 @@ def main(argv: list[str] | None = None) -> int:
     p_cmp.add_argument("--tag", required=True)
     p_cmp.add_argument("--labels", type=Path, required=True)
     p_cmp.add_argument("--db", type=Path, default=Path("runs/results.db"))
+    p_cmp.add_argument("--out", type=Path, default=None)
 
     args = parser.parse_args(argv)
     key_path = Path("runs/analysis") / args.tag / "label_key.json"
@@ -280,7 +338,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "compare":
-        res = compare_labels(args.db, tag=args.tag, labels_dir=args.labels, key_path=key_path)
+        out_dir = args.out if args.out is not None else Path("runs/analysis") / args.tag
+        res = compare_labels(
+            args.db, tag=args.tag, labels_dir=args.labels, key_path=key_path, out_dir=out_dir
+        )
         print(json.dumps(res, indent=2))
         return 0
 
