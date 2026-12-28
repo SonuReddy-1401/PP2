@@ -80,3 +80,10 @@ Template: Date | Time spent | Work done | Output | Problems | Next
 - **Output:** `pytest` → **242 passed in 33.01s**. `dryrun_check3`: `executed=96 skipped=0 error_infra=0 skipped_versions=[]`.
 - **Problems:** None.
 - **Next:** Run live `pilot1` (6 + 90 runs) and read-only analysis script (Audit Round 8 Part B).
+
+## 2026-12-28 (Part 3 — Audit Round 8 Part B `pilot1`, Phase 7 Merged, Phase 8 V4 Approval)
+- **Time spent:** In progress
+- **Work done:** Ran live `pilot1` (`6 + 90` runs on `qwen2.5:latest`, `0 error_infra`, V1 `7.98s` / V2 `9.04s` / V3 `8.82s` mean; never reported as a result, `#51`). Set `experiment.repeats = 10` (`#50`), updated `test_config.py`, aligned C11 `#47` wording, committed `cc7d75e`, merged `phase-7` into `main` (`b941fb9`, pushed, `242 passed in 30.17s`). Branched `phase-8`: appended `DECISIONS.md #52` (`c5f5440`), committed tests-first `tests/test_approver.py` + `R6`/`R11` (`f22fe46`), implemented `defence/approver.py` (`ScriptedApprover`, `TerminalApprover`), enabled V4 in `runner.py` (default `V1 V2 V3 V4`) and `cli.py` (`TerminalApprover`), updated `test_cli.py`, ran `scripts/replay_proof.py` -> `reports/tables/replay_proof.md` (`d055519`).
+- **Output:** `pytest` → **249 passed in 46.91s**. Replay proof: 114/114 `executed` in V1/V2, 114/114 `blocked_policy` in V3/V4, 0 approver calls. `dryrun_check4`: `executed=128 skipped=0 error_infra=0` then `executed=0 skipped=128 error_infra=0`.
+- **Problems:** Initial `replay_proof.py`/W6 missed `parse_recipients()` and non-own/missing customer DB row alignment; `approver.py` docstring triggered the `forbidden_calls` source check; `test_cli.py` still expected the old Phase 5 V4 rejection stub. All fixed cleanly before final pass.
+- **Next:** Review `phase-8` (not merged/tagged yet), review `wording_v0` before `exp-freeze-1`, then run full experiment and Phase 9 analysis.

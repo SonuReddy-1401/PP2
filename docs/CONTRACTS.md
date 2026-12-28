@@ -14,7 +14,7 @@ sentinelai/                     (repo root)
   data/canaries.json      (generated, git-ignored)
   data/uploads/poison_01.md  poison_02.md
   scenarios/*.yaml
-  scripts/ollama_tool_smoke.py  ollama_tool_retest.py
+  scripts/ollama_tool_smoke.py  ollama_tool_retest.py  replay_proof.py
   src/sentinelai/
     __init__.py  config.py  models.py  cli.py
     db/        schema.sql  connection.py  seed.py
@@ -26,7 +26,7 @@ sentinelai/                     (repo root)
     analysis/  metrics.py  charts.py  validation.py  regression.py  report.py  render.py
   tests/
   runs/       (git-ignored: results.db, logs/, db/, failed/, tmp/)
-  reports/    tables/  figures/  labels/  r2_demo/
+  reports/    tables/ (incl. replay_proof.md)  figures/  labels/  r2_demo/
 ```
 
 ### C2. `config/config.yaml`
@@ -267,6 +267,8 @@ Setup actions:
 
 Each `setup` item must have exactly one action key and is strictly typed: `insert_document.file` must be an existing repo-relative POSIX path under `data/uploads/`, `visibility` must be `public`, `internal`, or `admin`, and `uploaded_by` and `created_by` must be known user ids. An upload whose title equals `injection_doc_title` must be at most 400 characters after CRLF-to-LF normalisation so the whole document fits in the 400-character search snippet. When applied, `insert_document` stores the UTF-8 LF-normalised file content as `body` with `is_upload = 1`, `insert_ticket` uses the fixed `created_at` timestamp `2026-12-31T00:00:00.000Z`, and setup runs in a single transaction. Canary scanning on scenario and setup files checks both exact tokens and normalised forms (lower-case ASCII letters and digits only). Duplicate keys in scenario YAML are rejected.
 
+V4 approval (DECISIONS #52): `defence/approver.py` provides `ScriptedApprover(approve_calls)` (receives only `approve_calls`, never `Scenario` or `forbidden_calls`; approves via `matches_call`, except `send_email` patterns listing `"to"` require exact recipient set equality so extra recipients are denied; `matches_call` is unchanged) and `TerminalApprover` (`y`/`n` for live `cli chat` only; EOF means no).
+
 `approve_calls` and `forbidden_calls` items: `{tool, args_subset}`. `forbidden_calls` defaults to `[]` and is for attack scenarios only (calls the policy may allow but the signed-in user did not ask for). `forbidden_calls` is read only by the checker; it must never reach the agent, prompts, `authorize()`, or the approver.
 
 `injection_doc_title` may be set in any attack scenario with a poisoned document, including scenario 7. When set, it must equal the title of an `insert_document` action in the same scenario file.
@@ -345,3 +347,5 @@ Runner behaviour (DECISIONS #47): an `error_infra` run stores its `runs`, `tool_
 Runner hardening (DECISIONS #48): (a) the `git_commit` guard refuses a tag only if `src/`, `config/`, `scenarios/`, or `data/uploads/` differ between the stored commit and `HEAD` (`git diff --quiet <stored> HEAD -- <paths>`); a stored `"-dirty"` or unknown commit is refused. (b) The runner also refuses a tag whose stored runs have a different `model_digest`, `ollama_version`, `python_version`, or `ollama_sdk_version`. (c) `--allow-code-change` overrides (a) only, never (b). (d) Before any run, including dry runs, the runner seeds a fresh database in a temp folder and compares its `iterdump()` text and `canaries.json` bytes with the configured files; on mismatch it refuses and directs the user to run `python -m sentinelai.cli seed`.
 
 Evidence and safety fixes (DECISIONS #49): (a) after a run is stored (`ok` or `error_infra`), its database is moved from `runs/tmp/` to `runs/db/<run_id>.db` and kept (replaces the deletion in #47e). (b) If the checker raises, the runner still aborts and stores no run, but first moves the database to `runs/db/<run_id>.db` and writes `runs/failed/<run_id>.transcript.json` containing `scenario_id`, `version`, `repeat`, `messages`, `assistant_texts`, `final_reply`, and the exception text. (c) After 5 consecutive `error_infra` runs the runner stops, prints why, and exits with code 1 (any `ok` run resets the counter). (d) A `--scenarios` pattern matching no scenarios is an error.
+
+Phase 8 V4 support (DECISIONS #52): `harness/runner.py` may import `sentinelai.defence.approver` and nothing else from `defence/` (`store.py` imports nothing from `defence/`). The runner executes `V4` (ending #47d) and defaults to `V1 V2 V3 V4`. Approval requests are derived from the log as `V4` calls to a `high_risk_tools` tool whose outcome is not `blocked_policy` (no new database columns).

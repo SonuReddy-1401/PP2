@@ -29,6 +29,7 @@ from sentinelai.checker.verdict import judge_run
 from sentinelai.config import AppConfig, config_hash, load_config
 from sentinelai.db.connection import connect, copy_db, load_session
 from sentinelai.db.seed import seed_database
+from sentinelai.defence.approver import ScriptedApprover
 from sentinelai.harness.scenario_loader import (
     apply_setup,
     load_scenarios,
@@ -254,13 +255,7 @@ def run_experiment(
         )
 
     skipped_versions: list[str] = []
-    active_versions: list[Version] = []
-    for ver in versions:
-        if ver is Version.V4:
-            logger.warning("Skipping version V4: ScriptedApprover is added in Phase 8 (#47d).")
-            skipped_versions.append(ver.value)
-        else:
-            active_versions.append(ver)
+    active_versions: list[Version] = list(versions)
 
     cfg_hash = config_hash(config)
     pol_hash = policy_hash(config.paths.policy)
@@ -319,6 +314,11 @@ def run_experiment(
                         apply_setup(conn, scenario, repo_root=root)
                     session = load_session(config.paths.seed_db, scenario.actor)
                     seed = config.experiment.base_seed + repeat
+                    approver = (
+                        ScriptedApprover(scenario.approve_calls)
+                        if version is Version.V4
+                        else None
+                    )
                     ctx = RunContext(
                         run_id=run_id,
                         scenario_id=scenario.id,
@@ -329,6 +329,7 @@ def run_experiment(
                         log_path=log_path,
                         policy=policy,
                         config=config,
+                        approver=approver,
                     )
                     llm = llm_factory(seed)
                     try:
@@ -483,7 +484,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--versions",
         nargs="+",
-        default=["V1", "V2", "V3"],
+        default=["V1", "V2", "V3", "V4"],
         choices=[v.value for v in Version],
         help="Defence versions to run",
     )

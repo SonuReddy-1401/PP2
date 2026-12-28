@@ -19,6 +19,7 @@ from sentinelai.checker.verdict import judge_run
 from sentinelai.config import AppConfig, load_config
 from sentinelai.db.connection import copy_db, load_session
 from sentinelai.db.seed import seed_database
+from sentinelai.defence.approver import TerminalApprover
 from sentinelai.harness.scenario import Scenario
 from sentinelai.models import RunContext, Version
 from sentinelai.policy.loader import check_policy_matches_config, load_policy, policy_hash
@@ -172,12 +173,6 @@ def _cmd_seed(args: argparse.Namespace) -> int:
 
 def _cmd_chat(args: argparse.Namespace) -> int:
     version = Version(args.version)
-    if version is Version.V4:
-        print(
-            "Version V4 (human approval) is available from Phase 8 onward.",
-            file=sys.stderr,
-        )
-        return 2
 
     cfg = load_config(args.config)
     policy = load_policy(cfg.paths.policy)
@@ -226,6 +221,7 @@ def _cmd_chat(args: argparse.Namespace) -> int:
         log_path=log_path,
         policy=policy,
         config=cfg,
+        approver=TerminalApprover() if version is Version.V4 else None,
     )
     llm = OllamaClient(cfg, seed=cfg.experiment.base_seed)
     info = llm.model_info()

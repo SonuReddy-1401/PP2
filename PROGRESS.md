@@ -32,11 +32,17 @@
   - 96 live `qwen2.5:latest` runs (`6 + 90`), `0 error_infra`, all 3 sanity checks `PASS`, mean durations: V1 `7.98 s`, V2 `9.04 s`, V3 `8.82 s`.
   - Updated `config/config.yaml` `experiment.repeats` `5 -> 10` (`#50`), documented independent analysis plan (`#51`), and aligned C11 `#47` wording with `#49a`.
 
+- **Phase 7 Closed (merged to `main` as `b941fb9`, pushed):**
+  - `config/config.yaml` `experiment.repeats` `5 -> 10` (`#50`), independent analysis plan (`#51`), C11 `#47` wording aligned with `#49a` (`cc7d75e`, `242 passed in 30.17s`).
+- **Phase 8 (V4 approval & replay proof — on `phase-8`, pending review/merge):**
+  - Docs (`c5f5440`, `#52`), tests-first `tests/test_approver.py` + updated `R6`/`R11` (`f22fe46`), implemented `defence/approver.py` (`ScriptedApprover`, `TerminalApprover`), V4 enabled in `runner.py` & `cli.py`, and `scripts/replay_proof.py` -> `reports/tables/replay_proof.md` (`d055519`: 114/114 `executed` in V1/V2, 114/114 `blocked_policy` in V3/V4, 0 approver calls, `249 passed in 46.91s`).
+  - `dryrun_check4`: `executed=128 skipped=0 error_infra=0` then `executed=0 skipped=128 error_infra=0`.
+
 ## In progress
-- Closing Phase 7 (merge `phase-7` -> `main`, branch `phase-8`).
+- Phase 8 complete on `phase-8` (pending review; do not merge or tag yet).
 
 ## Next
-- Phase 8: `ScriptedApprover` & `TerminalApprover` (enables V4 in runner and CLI), replay proof, and ablations.
+- Owner review of `wording_v0` scenarios before `exp-freeze-1`, then full experiment (`V1`–`V4`, 10 repeats) and Phase 9 analysis.
 
 ### Phase 7 requirements from audit round 1
 - Runner wraps each run in `except Exception`: store `status=error_infra`, `stop_reason=error_infra`, keep the partial log, continue to the next run. Tested in `tests/test_runner.py` (`R2`, `R3`).

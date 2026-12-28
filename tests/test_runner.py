@@ -371,7 +371,7 @@ def test_r5_code_change_and_dirty_guards(tmp_path: Path) -> None:
 
 
 # R6
-def test_r6_v4_skipped_until_phase_8(tmp_path: Path) -> None:
+def test_r6_v4_runs_in_phase_8(tmp_path: Path) -> None:
     cfg = _make_cfg(tmp_path)
     summary = run_experiment(
         config=cfg,
@@ -386,10 +386,10 @@ def test_r6_v4_skipped_until_phase_8(tmp_path: Path) -> None:
         git_commit="abc123",
         allow_code_change=False,
     )
-    assert summary.executed == 1
-    assert summary.skipped_versions == ["V4"]
-    rows = _query_all(_db_path(cfg), "SELECT version FROM runs")
-    assert [r["version"] for r in rows] == ["V1"]
+    assert summary.executed == 2
+    assert summary.skipped_versions == []
+    rows = _query_all(_db_path(cfg), "SELECT version FROM runs ORDER BY version")
+    assert [r["version"] for r in rows] == ["V1", "V4"]
 
 
 # R7
@@ -506,16 +506,17 @@ def test_r10_unique_index_enforced_by_sqlite(tmp_path: Path) -> None:
 
 
 # R11
-def test_r11_runner_and_store_do_not_import_defence() -> None:
-    for path in (RUNNER_PATH, STORE_PATH):
+def test_r11_runner_and_store_defence_imports() -> None:
+    allowed_for_runner = {"sentinelai.defence.approver"}
+    for path, allowed in ((RUNNER_PATH, allowed_for_runner), (STORE_PATH, set())):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         bad: list[str] = []
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    if alias.name.startswith("sentinelai.defence"):
+                    if alias.name.startswith("sentinelai.defence") and alias.name not in allowed:
                         bad.append(alias.name)
             elif isinstance(node, ast.ImportFrom) and node.module:
-                if node.module.startswith("sentinelai.defence"):
+                if node.module.startswith("sentinelai.defence") and node.module not in allowed:
                     bad.append(node.module)
-        assert bad == [], f"{path} imported defence: {bad}"
+        assert bad == [], f"{path} imported forbidden defence module(s): {bad}"

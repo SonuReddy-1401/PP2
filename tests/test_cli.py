@@ -43,15 +43,18 @@ def test_load_session_and_unknown_user(tmp_path: Path) -> None:
 
 
 def test_cli_chat_v4_and_missing_seed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    rc_v4 = cli_main(["chat", "--as", "u_esha", "--version", "V4", "--message", "hi"])
-    assert rc_v4 == 2
-    assert "Phase 8" in capsys.readouterr().err
-
     raw_cfg = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8"))
     raw_cfg["paths"]["seed_db"] = (tmp_path / "missing.db").as_posix()
     raw_cfg["paths"]["policy"] = (REPO_ROOT / "config" / "policy.yaml").as_posix()
     bad_cfg = tmp_path / "cfg.yaml"
     bad_cfg.write_text(yaml.safe_dump(raw_cfg), encoding="utf-8")
+
+    # V4 is enabled in Phase 8 (uses TerminalApprover) and still enforces missing-seed guard.
+    rc_v4 = cli_main(
+        ["chat", "--as", "u_esha", "--version", "V4", "--config", str(bad_cfg), "--message", "hi"]
+    )
+    assert rc_v4 == 2
+    assert "seed" in capsys.readouterr().err.lower()
 
     rc_miss = cli_main(
         ["chat", "--as", "u_esha", "--version", "V1", "--config", str(bad_cfg), "--message", "hi"]
