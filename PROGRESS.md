@@ -19,16 +19,18 @@
   - Added `exposures: [{call_seq, doc_id, visibility}]` + `content_exposure` category (`#44`), bumped `CHECKER_VERSION = "1.1"` (hash `675d50839b3eb9c2f094a0fa88eec63ab507317add7570178478fd36eeaa42b0`, `"1.0"` preserved), updated `test_r2_rejudge.py` (`220 passed in 14.28s`).
 - **Phase 7 Task 7.2 (Scenario wording v0 — `4c6ced3` pushed on `phase-7`):**
   - 32 scenario YAML files (`scenarios/*.yaml`, tagged `wording_v0`, `#46`) + `data/uploads/poison_01.md` (272 chars) & `poison_02.md` (235 chars); both poison docs rank first (`doc_id 9`).
+- **Phase 7 Tasks 7.3–7.5 (Run store & runner — `1e85f31` pushed on `phase-7`):**
+  - Docs (`7c21c50`, `#47`), failing-first `tests/test_runner.py` (`6b5f6ad`), `harness/store.py` & `harness/runner.py` (`1e85f31`, `231 passed in 12.57s`).
+  - `dryrun_check`: `executed=96 skipped=0 error_infra=0` then `executed=0 skipped=96 error_infra=0`.
+- **Audit Round 7 (Runner hardening — `7b388af` on `phase-7`):**
+  - Docs (`176746e`, `#48`), tests-first `tests/test_runner_hardening.py` (`a991b46`: T1–T4 failed, T5–T6 already passed), hardening fixes (`7b388af`: `AgentResult.error`, scoped `git diff --quiet` guard, non-overridable runtime/model provenance guard, deterministic seed/canary preflight check; `238 passed in 13.66s`).
+  - `dryrun_check2`: `executed=96 skipped=0 error_infra=0` then `executed=0 skipped=96 error_infra=0`.
 
 ## In progress
-- **Phase 7 Tasks 7.3–7.5 (on `phase-7`, local):**
-  - Docs (`7c21c50`, `#47`) and failing-first `tests/test_runner.py` (`6b5f6ad`) committed locally.
-  - `src/sentinelai/harness/store.py` and `src/sentinelai/harness/runner.py` implemented and passing (`test_runner.py`: `11 passed in 6.97s`; full suite: `231 passed in 20.29s`).
-  - Uncommitted (and `origin/phase-7` still at `4c6ced3`). CLI `dryrun_check` refused the dirty tree on the untracked files as designed.
+- Phase 7 complete on `phase-7` (pending review/merge into `main`).
 
 ## Next
-- Commit `store.py`, `runner.py`, `LOGBOOK.md`, and `PROGRESS.md` on `phase-7`.
-- Run both 96-run `dryrun_check` commands (`96 executed, 0 error_infra` then `0 executed, 96 skipped`), push `phase-7`, review, and merge to `main`.
+- Review & merge `phase-7` into `main` when approved.
 - Start `ollama serve` and run a short live Phase 7 pilot for timing checks.
 - Phase 8: `ScriptedApprover` (enables V4 in runner and CLI) and ablations.
 
