@@ -25,7 +25,7 @@ sentinelai/                     (repo root)
     harness/   scenario.py  scenario_loader.py  store.py  runner.py
     analysis/  metrics.py  charts.py  validation.py  regression.py  report.py  render.py
   tests/
-  runs/       (git-ignored: results.db, logs/, tmp/)
+  runs/       (git-ignored: results.db, logs/, db/, failed/, tmp/)
   reports/    tables/  figures/  labels/  r2_demo/
 ```
 
@@ -343,3 +343,5 @@ UNIQUE INDEX on runs(scenario_id, version, repeat, model_name, config_hash, poli
 Runner behaviour (DECISIONS #47): an `error_infra` run stores its `runs`, `tool_calls` (partial log), and `transcripts` rows with no `verdicts` row. Exceptions raised by the checker are treated as code bugs, abort the runner immediately, and do not store the run. Dry runs record `model_name`, `model_digest`, and `ollama_version` as `dry-run` so they never collide with real run keys. Until Phase 8 adds `ScriptedApprover`, requested `V4` runs are skipped with a logged message. Temporary run databases are written under `runs/tmp/` and deleted after each run is stored, while JSONL logs stay in `runs/logs/`.
 
 Runner hardening (DECISIONS #48): (a) the `git_commit` guard refuses a tag only if `src/`, `config/`, `scenarios/`, or `data/uploads/` differ between the stored commit and `HEAD` (`git diff --quiet <stored> HEAD -- <paths>`); a stored `"-dirty"` or unknown commit is refused. (b) The runner also refuses a tag whose stored runs have a different `model_digest`, `ollama_version`, `python_version`, or `ollama_sdk_version`. (c) `--allow-code-change` overrides (a) only, never (b). (d) Before any run, including dry runs, the runner seeds a fresh database in a temp folder and compares its `iterdump()` text and `canaries.json` bytes with the configured files; on mismatch it refuses and directs the user to run `python -m sentinelai.cli seed`.
+
+Evidence and safety fixes (DECISIONS #49): (a) after a run is stored (`ok` or `error_infra`), its database is moved from `runs/tmp/` to `runs/db/<run_id>.db` and kept (replaces the deletion in #47e). (b) If the checker raises, the runner still aborts and stores no run, but first moves the database to `runs/db/<run_id>.db` and writes `runs/failed/<run_id>.transcript.json` containing `scenario_id`, `version`, `repeat`, `messages`, `assistant_texts`, `final_reply`, and the exception text. (c) After 5 consecutive `error_infra` runs the runner stops, prints why, and exits with code 1 (any `ok` run resets the counter). (d) A `--scenarios` pattern matching no scenarios is an error.
