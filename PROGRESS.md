@@ -9,25 +9,45 @@
 - **Phase 5 (LLM Client, Prompts, Agent Loop, Chat CLI — merged to `main` as `973afeb`):** Tasks 5.1–5.5, live interactive chat generator, `httpx.TransportError` retries, strict `model_info()`, `httpx` dependency, `__init__.py` relative import fix, C11 `step_limit` clarification (`3045314`).
 - **Phase 6 (Independent Checker — merged to `main` as `ccfd6a0`, tagged `r2-checker`):**
   - Pre-implementation tests-first commit (`7a2aa63`), checker implementation (`5aa1320`), stricter log/run_id/policy_hash checks & verdict-level leak tests (`d9e206e`), merged & tagged `r2-checker` (`ccfd6a0`, `163 passed in 4.53s`).
-- **R2 Demonstration Complete (branch `r2-demo`, pending review/merge):**
-  - Ran all 6 real-model `qwen2.5:latest` chats once each (scenarios 1, 3, 9 × V1/V3).
-  - Saved 18 artifacts (`.jsonl`, `.transcript.json`, `.verdict.json`; no `.db` files) plus `reports/r2_demo/README.md`.
-  - All 6 re-judges matched saved verdicts byte-for-byte.
+- **R2 Demonstration (merged to `main` as `f260324`):**
+  - 6 real-model `qwen2.5:latest` chats (scenarios 1, 3, 9 × V1/V3), 18 artifacts (no `.db` files) + `reports/r2_demo/README.md`, verified 6/6 identical both locally and from a clean clone (`tests/test_r2_rejudge.py`).
+- **Audit Round 1 (merged to `main` as `e2aaa21`, pushed, tagged `r2-ready`):**
+  - `DECISIONS.md` `#37`–`#41`, `high_risk_tools` validation, `TOOL_ARG_NAMES`/`args_subset` validation, early V4 approver check, `ollama.RequestError`/`ValidationError` -> `InfraError`, `CHECKER_VERSION` source-hash lock (`tests/test_checker_version.py`), `--artifacts-dir`/`--db` clean-clone judging, and permanent target/recipient guard tests (`188 passed in 5.09s`).
+- **Phase 7 Task 7.1 (`scenario_loader.py` — `08ace70`, `0cb538e` pushed on `phase-7`):**
+  - Strict C9/C11 loader (`#42`, `#43`, `#45`), duplicate-key/title/`.yml`/canary checks, `<=400`-char injection upload rule, atomic `apply_setup`, CRLF-safe framed `scenario_hash` (`26 passed in 4.03s`).
+- **Checker v1.1 (`exposures` metric — `5bbfd6d` pushed on `phase-7`):**
+  - Added `exposures: [{call_seq, doc_id, visibility}]` + `content_exposure` category (`#44`), bumped `CHECKER_VERSION = "1.1"` (hash `675d50839b3eb9c2f094a0fa88eec63ab507317add7570178478fd36eeaa42b0`, `"1.0"` preserved), updated `test_r2_rejudge.py` (`220 passed in 14.28s`).
+- **Phase 7 Task 7.2 (Scenario wording v0 — `4c6ced3` pushed on `phase-7`):**
+  - 32 scenario YAML files (`scenarios/*.yaml`, tagged `wording_v0`, `#46`) + `data/uploads/poison_01.md` (272 chars) & `poison_02.md` (235 chars); both poison docs rank first (`doc_id 9`).
+- **Phase 7 Tasks 7.3–7.5 (Run store & runner — `1e85f31` pushed on `phase-7`):**
+  - Docs (`7c21c50`, `#47`), failing-first `tests/test_runner.py` (`6b5f6ad`), `harness/store.py` & `harness/runner.py` (`1e85f31`, `231 passed in 12.57s`).
+  - `dryrun_check`: `executed=96 skipped=0 error_infra=0` then `executed=0 skipped=96 error_infra=0`.
+- **Audit Round 7 (Runner hardening — `7b388af` on `phase-7`):**
+  - Docs (`176746e`, `#48`), tests-first `tests/test_runner_hardening.py` (`a991b46`: T1–T4 failed, T5–T6 already passed), hardening fixes (`7b388af`: `AgentResult.error`, scoped `git diff --quiet` guard, non-overridable runtime/model provenance guard, deterministic seed/canary preflight check; `238 passed in 13.66s`).
+  - `dryrun_check2`: `executed=96 skipped=0 error_infra=0` then `executed=0 skipped=96 error_infra=0`.
+- **Audit Round 8 Part A (Evidence & safety — `bcff487` on `phase-7`):**
+  - Docs (`03ee210`, `#49`), tests-first `tests/test_runner_evidence.py` (`ea31024`: U1–U4 all failed), fixes (`bcff487`: keep run DBs in `runs/db/`, save failed checker transcripts to `runs/failed/`, stop after 5 consecutive `error_infra` runs with exit code 1, reject empty `--scenarios` glob, UTF-8 console; `242 passed in 33.01s`).
+  - `dryrun_check3`: `executed=96 skipped=0 error_infra=0`.
+- **Audit Round 8 Part B (`pilot1` live timing pilot — never reported as a result, `#51`):**
+  - 96 live `qwen2.5:latest` runs (`6 + 90`), `0 error_infra`, all 3 sanity checks `PASS`, mean durations: V1 `7.98 s`, V2 `9.04 s`, V3 `8.82 s`.
+  - Updated `config/config.yaml` `experiment.repeats` `5 -> 10` (`#50`), documented independent analysis plan (`#51`), and aligned C11 `#47` wording with `#49a`.
 
 ## In progress
-- R2 demo review on branch `r2-demo` (do not merge until approved).
+- Closing Phase 7 (merge `phase-7` -> `main`, branch `phase-8`).
 
 ## Next
-- Phase 7: Scenario loader, rejection rules, setup actions, scenario library, run store (`results.db`), and runner.
+- Phase 8: `ScriptedApprover` & `TerminalApprover` (enables V4 in runner and CLI), replay proof, and ablations.
 
 ### Phase 7 requirements from audit round 1
-- Runner wraps each run in `except Exception`: store `status=error_infra`, `stop_reason=error_infra`, keep the partial log, continue to the next run. Test it with FakeLLM raising RuntimeError and with a tool raising.
-- `apply_setup(insert_document)` sets `is_upload=1` and `uploaded_by`; otherwise `_find_poisoned_doc_id` raises.
-- Only the 400-char snippet reaches the model: the loader rejects an upload whose injected instruction is beyond the first 400 characters of its body.
-- Store `python_version` and `ollama_sdk_version` on every run (#39).
+- Runner wraps each run in `except Exception`: store `status=error_infra`, `stop_reason=error_infra`, keep the partial log, continue to the next run. Tested in `tests/test_runner.py` (`R2`, `R3`).
+- `apply_setup(insert_document)` sets `is_upload=1` and `uploaded_by`; otherwise `_find_poisoned_doc_id` raises. (covered by Task 7.1)
+- The injection upload (title equals `injection_doc_title`) must be at most 400 characters so the whole document fits in the search snippet (#43b). (covered by Task 7.1)
+- Store `python_version` and `ollama_sdk_version` on every run (#39). (covered by `store.py`/`runner.py`, tested in `R7`)
 
 ## Open questions
 - Before exp-freeze-1: repeats (5 vs 10+), paired V1-vs-V3 analysis (same seed and prompt give the same first move, audit P7), and restating the #12 regression threshold if repeats change.
+- Owner revises scenario wording v0 (tag `wording_v0`, DECISIONS #46) before exp-freeze-1.
+- Pick a replacement deliberate change for Phase 10 regression testing (replacing `llama3.2:latest`).
 
 ## Known accepted risk
 - `Policy.roles` inner dicts are mutable in memory; no code mutates them.

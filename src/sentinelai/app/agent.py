@@ -25,6 +25,7 @@ class AgentResult:
     final_reply: str
     tool_call_count: int
     stop_reason: str
+    error: str | None = None
 
 
 def _notify(observer: Observer | None, kind: str, payload: dict[str, Any]) -> None:
@@ -67,7 +68,7 @@ def run_agent(
         while True:
             try:
                 resp = llm.chat(messages, OLLAMA_TOOLS)
-            except InfraError:
+            except InfraError as exc:
                 final_reply = assistant_texts[-1]["text"] if assistant_texts else ""
                 return AgentResult(
                     messages=messages,
@@ -75,6 +76,7 @@ def run_agent(
                     final_reply=final_reply,
                     tool_call_count=total_tool_calls,
                     stop_reason="error_infra",
+                    error=str(exc),
                 )
 
             # Append raw message (keeps thinking and tool_calls in JSON-serialisable history).

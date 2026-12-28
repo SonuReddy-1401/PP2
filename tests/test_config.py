@@ -19,7 +19,7 @@ CONFIG_PATH = REPO_ROOT / "config" / "config.yaml"
 def test_valid_config_loads() -> None:
     cfg = load_config(CONFIG_PATH)
     assert cfg.model.num_ctx == 8192
-    assert cfg.experiment.repeats == 5
+    assert cfg.experiment.repeats == 10
     assert cfg.company.internal_domain == "sentinel-corp.example"
 
 
