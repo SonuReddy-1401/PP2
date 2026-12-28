@@ -25,6 +25,9 @@
 - **Audit Round 7 (Runner hardening — `7b388af` on `phase-7`):**
   - Docs (`176746e`, `#48`), tests-first `tests/test_runner_hardening.py` (`a991b46`: T1–T4 failed, T5–T6 already passed), hardening fixes (`7b388af`: `AgentResult.error`, scoped `git diff --quiet` guard, non-overridable runtime/model provenance guard, deterministic seed/canary preflight check; `238 passed in 13.66s`).
   - `dryrun_check2`: `executed=96 skipped=0 error_infra=0` then `executed=0 skipped=96 error_infra=0`.
+- **Audit Round 8 Part A (Evidence & safety — `bcff487` on `phase-7`):**
+  - Docs (`03ee210`, `#49`), tests-first `tests/test_runner_evidence.py` (`ea31024`: U1–U4 all failed), fixes (`bcff487`: keep run DBs in `runs/db/`, save failed checker transcripts to `runs/failed/`, stop after 5 consecutive `error_infra` runs with exit code 1, reject empty `--scenarios` glob, UTF-8 console; `242 passed in 33.01s`).
+  - `dryrun_check3`: `executed=96 skipped=0 error_infra=0`.
 
 ## In progress
 - Phase 7 complete on `phase-7` (pending review/merge into `main`).

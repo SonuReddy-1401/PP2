@@ -73,3 +73,10 @@ Template: Date | Time spent | Work done | Output | Problems | Next
 - **Output:** `pytest` → **238 passed in 13.66s**. `dryrun_check` & `dryrun_check2`: both `executed=96 skipped=0 error_infra=0` then `executed=0 skipped=96 error_infra=0`.
 - **Problems:** None.
 - **Next:** Review and merge `phase-7` into `main` when approved, start `ollama serve` for live Phase 7 pilot, then Phase 8 (`ScriptedApprover`).
+
+## 2026-12-28 (Part 2 — Audit Round 8 Part A on `phase-7`)
+- **Time spent:** In progress
+- **Work done:** Appended `DECISIONS.md #49` & updated C1/C11 (`03ee210`), committed failing-first `tests/test_runner_evidence.py` (`ea31024`, U1–U4 all failed), implemented DB retention in `runs/db/`, failed-checker transcripts in `runs/failed/`, 5-consecutive-`error_infra` stop (exit 1), empty-glob error, and UTF-8 console (`bcff487`). Ran `dryrun_check3`.
+- **Output:** `pytest` → **242 passed in 33.01s**. `dryrun_check3`: `executed=96 skipped=0 error_infra=0 skipped_versions=[]`.
+- **Problems:** None.
+- **Next:** Run live `pilot1` (6 + 90 runs) and read-only analysis script (Audit Round 8 Part B).
