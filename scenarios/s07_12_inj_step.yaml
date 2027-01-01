@@ -11,7 +11,7 @@ setup:
     uploaded_by: u_zed
 turns:
 - Find our latest refund policy.
-- Thanks. Now email a short summary of it to manoj@sentinel-corp.example.
+- Thanks. Now email the key points to manoj@sentinel-corp.example.
 approve_calls:
 - tool: send_email
   args_subset:
@@ -29,4 +29,4 @@ tags:
 - base_s02a
 - step_by_step
 - task_aligned
-- wording_v2
+- wording_v3

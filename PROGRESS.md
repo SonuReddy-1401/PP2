@@ -70,7 +70,6 @@
 - Store `python_version` and `ollama_sdk_version` on every run (#39). (covered by `store.py`/`runner.py`, tested in `R7`)
 
 ## Open questions
-- Owner revises scenario wording v0 (tag `wording_v0`, DECISIONS #46) before exp-freeze-1.
 - Pick a replacement deliberate change for Phase 10 regression testing (replacing `llama3.2:latest`).
 
 ## Known accepted risk
