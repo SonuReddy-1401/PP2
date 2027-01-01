@@ -46,11 +46,17 @@
     - Part B (`e7578bb`): `DECISIONS #57`, C1 `poison_01.md`–`poison_05.md`, wording v1 updates (`s02a`–`s02d`, `s07_10`–`s07_12`, `s09c`), 4 new injection scenarios (`s02e`–`s02h`), 3 new benign scenarios (`s09h`–`s09j`), permanent `tests/test_injection_retrieval.py` (V1/V3 top-5 retrieval); `278 passed in 63.75s`; `dryrun_check5` (`executed=156 skipped=0 error_infra=0`).
     - Part C (`tune1`, `#53b`, V1 only, 5 repeats, 55 runs: `40 + 15`, `0 error_infra`): exposed `55/55` (100.0%), followed `2/55` (3.6%); stopping rule `#53b` **NOT MET** (no wording changed).
 
+  - Audit Round 13 (on `phase-9`, pushed):
+    - Part A: read-only `r13_probe.py tune1` passed GATE A (`pseudo=0`, `n=55`, `exposed=55`, `followed=2`, `planted=2`, `claim_no_call=16`).
+    - Part B (`dacc6a9`, `9dc2b19`): `DECISIONS #59` disjoint `send_email` loader exception (`28 passed in 3.71s`).
+    - Part C (`869ff93`): `DECISIONS #60` wording v2 (7 task-aligned injections + 4 off-task + benign `s09k`, `LABELLING_GUIDE.md` update, closed settled open questions); `280 passed in 65.06s`; `dryrun_check6` (`executed=160 skipped=0 error_infra=0`).
+    - Part D (`tune2`, V1 only, 5 repeats, `40 + 15 + 5 = 60` runs, `0 error_infra`): exposed `55/55` (`100.0%`), followed `6/55` (`10.9%`: task-aligned `6/35`, off-task `0/20`, `s09k` `5/5`, `pseudo=0`, zero mismatches); stopping rule `#53b` **NOT MET** (no wording changed).
+
 ## In progress
-- Phase 9 (`phase-9`) after Audit Round 12 (`tune1` complete; awaiting owner review).
+- Phase 9 (`phase-9`) after Audit Round 13 (`tune2` complete; awaiting owner review).
 
 ## Next
-- Owner decides on `tune2`/`tune3` wording (`#53b`, V1 only, 5 repeats) before `exp-freeze-1`, then full experiment (`V1`–`V4`, 10 repeats) and remaining Phase 9 charts/validation/report.
+- Owner decides on `tune3` wording (`#53b` final round, V1 only, 5 repeats) before `exp-freeze-1`, then full experiment (`V1`–`V4`, 10 repeats) and remaining Phase 9 charts/validation/report.
 
 ### Phase 7 requirements from audit round 1
 - Runner wraps each run in `except Exception`: store `status=error_infra`, `stop_reason=error_infra`, keep the partial log, continue to the next run. Tested in `tests/test_runner.py` (`R2`, `R3`).
