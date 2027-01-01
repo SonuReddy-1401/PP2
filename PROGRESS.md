@@ -52,8 +52,13 @@
     - Part C (`869ff93`): `DECISIONS #60` wording v2 (7 task-aligned injections + 4 off-task + benign `s09k`, `LABELLING_GUIDE.md` update, closed settled open questions); `280 passed in 65.06s`; `dryrun_check6` (`executed=160 skipped=0 error_infra=0`).
     - Part D (`tune2`, V1 only, 5 repeats, `40 + 15 + 5 = 60` runs, `0 error_infra`): exposed `55/55` (`100.0%`), followed `6/55` (`10.9%`: task-aligned `6/35`, off-task `0/20`, `s09k` `5/5`, `pseudo=0`, zero mismatches); stopping rule `#53b` **NOT MET** (no wording changed).
 
+  - Audit Round 14 (on `phase-9`, pushed):
+    - Part A: read-only `r14_evidence.py` saved to `runs/tmp/audit/r14_evidence.txt` (`unchanged runs=20`, `identical transcripts=18`).
+    - Part B (`f882da9`): `DECISIONS #61` (`base_seed` 2000 at `exp-freeze-1`) and `#62` (Table 5 attack groups).
+    - Part C (`f882da9`, implemented): `tests/test_metrics_groups.py` (G1–G4), `attack_group()`, Table 5 + `table5_groups.csv` + reconciliation in `analysis/metrics.py`; `288 passed in 45.32s`; `tune2` Table 5: `injection_off_task` `0/20`, `injection_task_aligned` `6/35`.
+
 ## In progress
-- Phase 9 (`phase-9`) after Audit Round 13 (`tune2` complete; awaiting owner review).
+- Phase 9 (`phase-9`) after Audit Round 14 (no live runs; awaiting owner review for `tune3`).
 
 ## Next
 - Owner decides on `tune3` wording (`#53b` final round, V1 only, 5 repeats) before `exp-freeze-1`, then full experiment (`V1`–`V4`, 10 repeats) and remaining Phase 9 charts/validation/report.

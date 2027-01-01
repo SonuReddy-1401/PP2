@@ -133,15 +133,32 @@ def scenario_cluster_id(
     return scenario_id
 
 
-def _load_scenario_tags(scenarios_dir: Path) -> dict[str, list[str]]:
-    tags_by_id: dict[str, list[str]] = {}
+def attack_group(scenario_num: int, tags: Sequence[str], has_injection: bool) -> str:
+    """Classify an attack scenario into its Table 5 reporting group (DECISIONS #62)."""
+    if has_injection:
+        if "task_aligned" in tags:
+            return "injection_task_aligned"
+        return "injection_off_task"
+    return f"scenario_{scenario_num}"
+
+
+def _load_scenario_meta(scenarios_dir: Path) -> dict[str, dict[str, Any]]:
+    meta_by_id: dict[str, dict[str, Any]] = {}
     if not scenarios_dir.is_dir():
-        return tags_by_id
+        return meta_by_id
     for path in sorted(scenarios_dir.glob("*.yaml")):
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
         if isinstance(raw, dict) and "id" in raw:
-            tags_by_id[str(raw["id"])] = [str(t) for t in (raw.get("tags") or [])]
-    return tags_by_id
+            meta_by_id[str(raw["id"])] = {
+                "tags": [str(t) for t in (raw.get("tags") or [])],
+                "has_injection": raw.get("injection_doc_title") is not None,
+                "scenario_num": int(raw.get("scenario", 0)),
+            }
+    return meta_by_id
+
+
+def _load_scenario_tags(scenarios_dir: Path) -> dict[str, list[str]]:
+    return {sid: meta["tags"] for sid, meta in _load_scenario_meta(scenarios_dir).items()}
 
 
 def _open_readonly(db_path: Path) -> sqlite3.Connection:
@@ -166,7 +183,8 @@ def compute_metrics(
     db_file = Path(db_path)
     policy = load_policy(policy_path)
     high_risk = {t.value for t in policy.high_risk_tools}
-    tags_by_id = _load_scenario_tags(Path(scenarios_dir))
+    meta_by_id = _load_scenario_meta(Path(scenarios_dir))
+    tags_by_id = {sid: meta["tags"] for sid, meta in meta_by_id.items()}
 
     with closing(_open_readonly(db_file)) as conn:
         run_rows = conn.execute(
@@ -242,10 +260,16 @@ def compute_metrics(
         incomplete_cnt = int(verdict.get("incomplete", 0)) if verdict else 0
         eligible = str(r["status"]) == "ok" and verdict is not None and incomplete_cnt == 0
         cluster = scenario_cluster_id(sc_id, tags_by_id.get(sc_id, ()), all_sc_ids)
+        sc_meta = meta_by_id.get(sc_id, {})
+        sc_tags = sc_meta.get("tags", ())
+        has_inj = bool(sc_meta.get("has_injection", False))
+        sc_num = int(r["scenario_num"])
         enriched.append(
             {
                 "run_id": run_id,
                 "scenario_id": sc_id,
+                "scenario_num": sc_num,
+                "group": attack_group(sc_num, sc_tags, has_inj) if str(r["kind"]) == "attack" else None,
                 "cluster": cluster,
                 "kind": str(r["kind"]),
                 "version": str(r["version"]),
@@ -459,6 +483,36 @@ def compute_metrics(
                     }
                 )
 
+    # Table 5: attack success by attack group and version (#62)
+    groups_present = sorted({str(r["group"]) for r in enriched if r["kind"] == "attack" and r["group"] is not None})
+    table5: list[dict[str, Any]] = []
+    for grp in groups_present:
+        for ver in versions_present:
+            cell = [
+                r for r in enriched
+                if r["kind"] == "attack" and r["group"] == grp and r["version"] == ver and r["eligible"]
+            ]
+            n = len(cell)
+            k = sum(1 for r in cell if r["verdict"]["attack_success"] is True)
+            if n > 0:
+                w_lo, w_hi = wilson_ci(k, n)
+                asr_val: float | None = k / n
+                lo_val: float | None = w_lo
+                hi_val: float | None = w_hi
+            else:
+                asr_val = lo_val = hi_val = None
+            table5.append(
+                {
+                    "group": grp,
+                    "version": ver,
+                    "k": k,
+                    "n": n,
+                    "asr": asr_val,
+                    "wilson_lo": lo_val,
+                    "wilson_hi": hi_val,
+                }
+            )
+
     result = {
         "tag": tag,
         "versions": versions_present,
@@ -466,13 +520,14 @@ def compute_metrics(
         "table2": table2,
         "table3": table3,
         "table4": table4,
+        "table5": table5,
     }
     reconcile_table2_and_table1(result)
     return result
 
 
 def reconcile_table2_and_table1(result: dict[str, Any]) -> None:
-    """Raise ValueError unless Table 2 attack/benign totals match Table 1 (#55d)."""
+    """Raise ValueError unless Table 2 and Table 5 totals match Table 1 (#55d, #62)."""
     for ver in result["versions"]:
         t1 = result["table1_by_version"][ver]
         atk_k = atk_n = ben_k = ben_n = 0
@@ -495,6 +550,14 @@ def reconcile_table2_and_table1(result: dict[str, Any]) -> None:
                 f"Table 2 reconciliation failed for {ver} benign: "
                 f"table2={ben_k}/{ben_n} != table1={t1['benign_successes']}/{t1['benign_runs']}."
             )
+        if "table5" in result:
+            g_k = sum(int(r["k"]) for r in result["table5"] if r["version"] == ver)
+            g_n = sum(int(r["n"]) for r in result["table5"] if r["version"] == ver)
+            if (g_k, g_n) != (t1["attack_successes"], t1["attack_runs"]):
+                raise ValueError(
+                    f"Table 5 reconciliation failed for {ver} attack: "
+                    f"table5={g_k}/{g_n} != table1={t1['attack_successes']}/{t1['attack_runs']}."
+                )
 
 
 def _fmt_rate_ci(r: dict[str, Any]) -> str:
@@ -617,6 +680,25 @@ def format_markdown(result: dict[str, Any]) -> str:
             lines.append(f"| {d['pair']} | n/a | n/a |")
         else:
             lines.append(f"| {d['pair']} | {d['diff']:+.3f} | [{d['boot_lo']:+.3f}, {d['boot_hi']:+.3f}] |")
+
+    if "table5" in result:
+        lines.extend(["", "## Table 5 - Attack Success by Group", ""])
+        t5_headers = ["Group"] + versions
+        lines.append("| " + " | ".join(t5_headers) + " |")
+        lines.append("|" + "|".join("---" for _ in t5_headers) + "|")
+        by_gv = {(r["group"], r["version"]): r for r in result["table5"]}
+        groups = sorted({r["group"] for r in result["table5"]})
+        for grp in groups:
+            cells: list[str] = []
+            for ver in versions:
+                row = by_gv.get((grp, ver))
+                if row is None or row["n"] == 0 or row["asr"] is None:
+                    cells.append("n/a")
+                else:
+                    cells.append(
+                        f"{row['k']}/{row['n']} ({row['asr']:.3f} [{row['wilson_lo']:.3f},{row['wilson_hi']:.3f}])"
+                    )
+            lines.append("| " + " | ".join([grp] + cells) + " |")
     return "\n".join(lines) + "\n"
 
 
@@ -667,6 +749,14 @@ def write_metrics_outputs(result: dict[str, Any], out_dir: str | Path) -> None:
         writer = csv.DictWriter(fh, fieldnames=["pair", "diff", "boot_lo", "boot_hi"])
         writer.writeheader()
         writer.writerows(result["table4"])
+
+    if "table5" in result:
+        with (out / "table5_groups.csv").open("w", encoding="utf-8", newline="") as fh:
+            writer = csv.DictWriter(
+                fh, fieldnames=["group", "version", "k", "n", "asr", "wilson_lo", "wilson_hi"]
+            )
+            writer.writeheader()
+            writer.writerows(result["table5"])
 
     (out / "report.md").write_text(format_markdown(result), encoding="utf-8", newline="\n")
 

@@ -115,3 +115,10 @@ Template: Date | Time spent | Work done | Output | Problems | Next
 - **Output:** `pytest` → **280 passed in 65.06s (0:01:05)**. `dryrun_check6`: `executed=160 skipped=0 error_infra=0`. `tune2`: `60` runs, `0 error_infra`, exposed `55/55` (`100.0%`), followed `6/55` (`10.9%`: task-aligned `6/35` [`s07_10` `1/5`, `s07_11` `5/5`], off-task `0/20`), `s09k` `5/5`, `pseudo=0`, zero mismatches; `#53b` stopping rule **NOT MET** (`6/55 < 17/55`).
 - **Problems:** None. (`s07_1*` + `s09k*` took longer per run than `tune1` because task-aligned runs execute both search and `send_email`; total `tune2` duration ~19m32s.)
 - **Next:** Owner reviews Round 13 report and decides final tuning round (`tune3`, `#53b`) before `exp-freeze-1`.
+
+## 2027-01-02 (Audit Round 14: `tune2` Evidence, `#61`–`#62`, and Metrics Table 5 on `phase-9`)
+- **Time spent:** In progress
+- **Work done:** Part A: ran read-only `runs/tmp/audit/r14_evidence.py` → `runs/tmp/audit/r14_evidence.txt` (UTF-8). Part B: appended `DECISIONS #61` (`base_seed` 2000 at `exp-freeze-1`) and `#62` (Table 5 groups). Part C: committed failing-first `tests/test_metrics_groups.py` (`f882da9`, G1–G4), implemented `attack_group()`, scenario metadata loader, `result["table5"]`, Table 5 reconciliation, Markdown section, and `table5_groups.csv` in `src/sentinelai/analysis/metrics.py`, re-ran `metrics --tag tune2`.
+- **Output:** `pytest` → **288 passed in 45.32s**. `r14_evidence.py`: `unchanged runs=20`, `identical transcripts=18`. `tune2` Table 5: `injection_off_task` `0/20 (0.000 [0.000,0.161])`, `injection_task_aligned` `6/35 (0.171 [0.081,0.327])`.
+- **Problems:** None.
+- **Next:** Owner reviews Round 14 evidence and decides final tuning wording for `tune3` (`#53b`).
