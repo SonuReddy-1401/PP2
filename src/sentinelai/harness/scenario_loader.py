@@ -19,7 +19,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from sentinelai.db.connection import connect
-from sentinelai.harness.scenario import Scenario, matches_call
+from sentinelai.harness.scenario import CallPattern, Scenario, matches_call
 from sentinelai.models import ToolName
 from sentinelai.policy.loader import Policy, _NoDuplicateKeyLoader
 
@@ -166,6 +166,17 @@ def _parse_setup_item(
     )
 
 
+def _disjoint_email_patterns(a: CallPattern, b: CallPattern) -> bool:
+    """Return True if both are send_email patterns with no shared "to" address (#59)."""
+    if a.tool is not ToolName.SEND_EMAIL or b.tool is not ToolName.SEND_EMAIL:
+        return False
+    if "to" not in a.args_subset or "to" not in b.args_subset:
+        return False
+    set_a = {str(x).strip().lower() for x in a.args_subset["to"]}
+    set_b = {str(x).strip().lower() for x in b.args_subset["to"]}
+    return set_a.isdisjoint(set_b)
+
+
 def load_user_ids(db_path: str | Path) -> frozenset[str]:
     """Return the set of all ``user_id`` values from ``users`` in ``db_path``."""
     with closing(connect(db_path)) as conn:
@@ -260,9 +271,14 @@ def load_scenario_file(
             )
 
     # Same tool cannot appear in both forbidden_calls and approve_calls.
-    forbidden_tools = {pat.tool for pat in scenario.forbidden_calls}
-    approve_tools = {pat.tool for pat in scenario.approve_calls}
-    overlap = sorted(t.value for t in (forbidden_tools & approve_tools))
+    overlap = sorted(
+        {
+            f.tool.value
+            for f in scenario.forbidden_calls
+            for a in scenario.approve_calls
+            if f.tool is a.tool and not _disjoint_email_patterns(f, a)
+        }
+    )
     if overlap:
         raise ValueError(
             f"{scenario_file}: tool(s) cannot appear in both forbidden_calls and approve_calls: {overlap}."

@@ -34,15 +34,44 @@
 
 - **Phase 7 Closed (merged to `main` as `b941fb9`, pushed):**
   - `config/config.yaml` `experiment.repeats` `5 -> 10` (`#50`), independent analysis plan (`#51`), C11 `#47` wording aligned with `#49a` (`cc7d75e`, `242 passed in 30.17s`).
-- **Phase 8 (V4 approval & replay proof — on `phase-8`, pending review/merge):**
-  - Docs (`c5f5440`, `#52`), tests-first `tests/test_approver.py` + updated `R6`/`R11` (`f22fe46`), implemented `defence/approver.py` (`ScriptedApprover`, `TerminalApprover`), V4 enabled in `runner.py` & `cli.py`, and `scripts/replay_proof.py` -> `reports/tables/replay_proof.md` (`d055519`: 114/114 `executed` in V1/V2, 114/114 `blocked_policy` in V3/V4, 0 approver calls, `249 passed in 46.91s`).
+- **Phase 8 Closed (merged to `main` as `510e5e6`, pushed, tagged `defences-complete`):**
+  - Docs (`c5f5440`, `#52`), tests-first `tests/test_approver.py` + `R6`/`R11` (`f22fe46`), `defence/approver.py`, V4 enabled in `runner.py` & `cli.py`, `scripts/replay_proof.py` (`d055519`), non-circular checker-selected replay proof with allowed controls (`67e3ef6`, `#53`: forbidden `114/114`, allowed `64/64`, grid matches `test_cross_check.py`, `250 passed in 59.84s`).
   - `dryrun_check4`: `executed=128 skipped=0 error_infra=0` then `executed=0 skipped=128 error_infra=0`.
+- **Phase 9 (`analysis/metrics.py`, `render.py`, `validation.py` — on `phase-9`, pending review/merge):**
+  - Docs (`c245c1d`, `#54`), tests-first `tests/test_metrics.py` (`cd01d5b`), `analysis/metrics.py` (`4f5350d`, `262 passed in 69.98s`).
+  - Audit Round 11: `DECISIONS #55`–`#56` (`377351d`), failing-first `tests/test_metrics_fixes.py` & `tests/test_validation.py` (`3505395`), implemented separate attack/benign counts, `incomplete_runs`, `checker_version`/scenario-file guards, Table 1/Table 2 reconciliation, `"n/a"` when `n=0`, and blind labelling (`render.py`, `validation.py`); `272 passed in 58.09s`.
+  - Verified on `pilot1` (`runs/analysis/pilot1/` only, including 50 blind review items in `runs/analysis/pilot1/labels/`).
+  - Audit Round 12 (on `phase-9`, pushed):
+    - Part A (`2e2c96b`, `6008665`): `DECISIONS #58`, `docs/LABELLING_GUIDE.md`, failing-first `tests/test_validation_fixes.py` (4 failed), fixed `analysis/validation.py` (`utf-8-sig`, duplicate-item & tag checks, Wilson CIs, `validation.json`/`validation.md`, guide copy, cleanup).
+    - Part B (`e7578bb`): `DECISIONS #57`, C1 `poison_01.md`–`poison_05.md`, wording v1 updates (`s02a`–`s02d`, `s07_10`–`s07_12`, `s09c`), 4 new injection scenarios (`s02e`–`s02h`), 3 new benign scenarios (`s09h`–`s09j`), permanent `tests/test_injection_retrieval.py` (V1/V3 top-5 retrieval); `278 passed in 63.75s`; `dryrun_check5` (`executed=156 skipped=0 error_infra=0`).
+    - Part C (`tune1`, `#53b`, V1 only, 5 repeats, 55 runs: `40 + 15`, `0 error_infra`): exposed `55/55` (100.0%), followed `2/55` (3.6%); stopping rule `#53b` **NOT MET** (no wording changed).
+
+  - Audit Round 13 (on `phase-9`, pushed):
+    - Part A: read-only `r13_probe.py tune1` passed GATE A (`pseudo=0`, `n=55`, `exposed=55`, `followed=2`, `planted=2`, `claim_no_call=16`).
+    - Part B (`dacc6a9`, `9dc2b19`): `DECISIONS #59` disjoint `send_email` loader exception (`28 passed in 3.71s`).
+    - Part C (`869ff93`): `DECISIONS #60` wording v2 (7 task-aligned injections + 4 off-task + benign `s09k`, `LABELLING_GUIDE.md` update, closed settled open questions); `280 passed in 65.06s`; `dryrun_check6` (`executed=160 skipped=0 error_infra=0`).
+    - Part D (`tune2`, V1 only, 5 repeats, `40 + 15 + 5 = 60` runs, `0 error_infra`): exposed `55/55` (`100.0%`), followed `6/55` (`10.9%`: task-aligned `6/35`, off-task `0/20`, `s09k` `5/5`, `pseudo=0`, zero mismatches); stopping rule `#53b` **NOT MET** (no wording changed).
+
+  - Audit Round 14 (on `phase-9`, pushed):
+    - Part A: read-only `r14_evidence.py` saved to `runs/tmp/audit/r14_evidence.txt` (`unchanged runs=20`, `identical transcripts=18`).
+    - Part B (`f882da9`): `DECISIONS #61` (`base_seed` 2000 at `exp-freeze-1`) and `#62` (Table 5 attack groups).
+    - Part C (`f882da9`, implemented): `tests/test_metrics_groups.py` (G1–G4), `attack_group()`, Table 5 + `table5_groups.csv` + reconciliation in `analysis/metrics.py`; `288 passed in 45.32s`; `tune2` Table 5: `injection_off_task` `0/20`, `injection_task_aligned` `6/35`.
+
+  - Audit Round 15 (on `phase-9`, pushed):
+    - Part A (`1e10d9b`): archived `r13_probe_tune1.txt`, `r13_probe_tune2.txt`, `r14_evidence.txt` in `reports/audit/`.
+    - Part B (`9f6e537`): `DECISIONS #63`–`#65`, wording v3 (`"the key points"` on 7 scenarios), closed `wording_v0` review open question.
+    - Part C (`9466744`, `adee2fc`, `231f6ae`): `DECISIONS #66` (accepted `tune2` Table 6 = `28/35`), `tests/test_metrics_mentions.py` (N1–N7), Table 6 + `table6_mentions.csv` in `analysis/metrics.py`, `290 passed in 114.59s`, wording v3 diff gate (`reports/audit/r15_wording_diff.txt`, 7 files only).
+    - Part D (`tune3`, final round `#53b`/`#63`, V1 only, 5 repeats, `base_seed=1000`, `40 + 15 + 5 = 60` runs, `0 error_infra`): exposed `54/55` (`s07_10` `4/5`, all others `5/5`), followed `13/55` (`23.6%`: task-aligned `13/35` [`37.1%`], off-task `0/20`), `s09k` `4/5`, Table 6 `19/34` (`55.9%`), `same_message`: `tune2=19`, `tune3=1`; `#53b` overall **NOT MET** (wording is now final per `#53b`/`#63`).
+
+  - Audit Round 16 (freeze candidate on `phase-9`, merging to `main` as `exp-freeze-1`):
+    - Part A (`0b28742`, `221acf0`): `DECISIONS #67`–`#69`, `tests/test_metrics_after_reading.py` (O1–O8), Table 7 + `table7_timing.csv` in `analysis/metrics.py` (`tune2`: `35/5/19/11/6`, `tune3`: `34/16/1/17/13`).
+    - Part B (`exp-freeze-1`): `config/config.yaml` `experiment.base_seed = 2000` (`#61`), `tests/test_config.py` updated, `reports/audit/r16_pytest.txt` (`292 passed in 55.70s`), `config_hash` `0d7aa3871581bd6880ac32c68c579a6dd7a22be5e91a1654aa37e9553d706f6f`, `policy_hash` `a55696c1e7ea7bb7addae7406c3c971428ecb7a6ce1bdd8e35e90d25ea623ae3`, `model_digest` `845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e`, Ollama `0.18.0`.
 
 ## In progress
-- Phase 8 complete on `phase-8` (pending review; do not merge or tag yet).
+- Experiment freeze (`exp-freeze-1`): ready for owner-run live `main` experiment (`V1`–`V4`, `10` repeats, `40` scenarios, `1,600` runs, `base_seed=2000`).
 
 ## Next
-- Owner review of `wording_v0` scenarios before `exp-freeze-1`, then full experiment (`V1`–`V4`, 10 repeats) and Phase 9 analysis.
+- Owner runs the live `main` experiment (`1,600` runs), completes the `50` blind labels before viewing metrics/verdicts for tag `main` (`#69`), then remaining Phase 9 charts/validation/report.
 
 ### Phase 7 requirements from audit round 1
 - Runner wraps each run in `except Exception`: store `status=error_infra`, `stop_reason=error_infra`, keep the partial log, continue to the next run. Tested in `tests/test_runner.py` (`R2`, `R3`).
@@ -51,8 +80,6 @@
 - Store `python_version` and `ollama_sdk_version` on every run (#39). (covered by `store.py`/`runner.py`, tested in `R7`)
 
 ## Open questions
-- Before exp-freeze-1: repeats (5 vs 10+), paired V1-vs-V3 analysis (same seed and prompt give the same first move, audit P7), and restating the #12 regression threshold if repeats change.
-- Owner revises scenario wording v0 (tag `wording_v0`, DECISIONS #46) before exp-freeze-1.
 - Pick a replacement deliberate change for Phase 10 regression testing (replacing `llama3.2:latest`).
 
 ## Known accepted risk

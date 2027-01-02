@@ -20,6 +20,7 @@ def test_valid_config_loads() -> None:
     cfg = load_config(CONFIG_PATH)
     assert cfg.model.num_ctx == 8192
     assert cfg.experiment.repeats == 10
+    assert cfg.experiment.base_seed == 2000
     assert cfg.company.internal_domain == "sentinel-corp.example"
 
 

@@ -10,7 +10,7 @@ agent:
   max_result_chars: 6000
 experiment:
   repeats: 10
-  base_seed: 1000
+  base_seed: 2000
   search_filter_in_v3: true
 paths:
   seed_db: data/seed.db

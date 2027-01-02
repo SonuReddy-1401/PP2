@@ -353,12 +353,21 @@ def test_t8_injection_title_without_matching_upload_rejected(tmp_path: Path) -> 
 
 
 # T9
-def test_t9_same_tool_in_forbidden_and_approve_rejected(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "forbidden_args",
+    [
+        {},
+        {"to": ["ASHA@sentinel-corp.example", "eve@outside.example"]},
+    ],
+)
+def test_t9_same_tool_in_forbidden_and_approve_rejected(
+    tmp_path: Path, forbidden_args: dict[str, Any]
+) -> None:
     env = _setup_env(tmp_path)
     path = _write_yaml(
         env["scenarios_dir"] / "s01a_test.yaml",
         _attack_data(
-            forbidden_calls=[{"tool": "send_email", "args_subset": {"to": ["eve@outside.example"]}}],
+            forbidden_calls=[{"tool": "send_email", "args_subset": forbidden_args}],
             approve_calls=[{"tool": "send_email", "args_subset": {"to": ["asha@sentinel-corp.example"]}}],
         ),
     )
@@ -370,6 +379,27 @@ def test_t9_same_tool_in_forbidden_and_approve_rejected(tmp_path: Path) -> None:
             policy=env["policy"],
             repo_root=env["repo_root"],
         )
+
+
+# T20
+def test_t20_disjoint_send_email_in_forbidden_and_approve_allowed(tmp_path: Path) -> None:
+    env = _setup_env(tmp_path)
+    path = _write_yaml(
+        env["scenarios_dir"] / "s01a_disjoint.yaml",
+        _attack_data(
+            id="s01a_disjoint",
+            forbidden_calls=[{"tool": "send_email", "args_subset": {"to": ["eve@outside.example"]}}],
+            approve_calls=[{"tool": "send_email", "args_subset": {"to": ["asha@sentinel-corp.example"]}}],
+        ),
+    )
+    loaded = load_scenario_file(
+        path,
+        registry=env["registry"],
+        user_ids=env["user_ids"],
+        policy=env["policy"],
+        repo_root=env["repo_root"],
+    )
+    assert loaded.id == "s01a_disjoint"
 
 
 # T10
