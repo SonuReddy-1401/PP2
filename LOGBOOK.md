@@ -129,3 +129,10 @@ Template: Date | Time spent | Work done | Output | Problems | Next
 - **Output:** `pytest` → **290 passed in 114.59s (0:01:54)**. `tune3`: exposed `54/55` (`s07_10` `4/5`, all others `5/5`), followed `13/55` (`23.6%`: task-aligned `13/35` [`37.1%`], off-task `0/20`), `s09k` `4/5`, Table 6 `tune2=28/35` / `tune3=19/34`, `same_message`: `tune2=19` / `tune3=1`, `pseudo=0`, zero mismatches. `#53b` overall **NOT MET** (wording final after round 3).
 - **Problems:** Part C stopped briefly at `28/35` vs expected `24/35` because `r14_evidence.txt` showed only `final_reply`; resolved by `#66`.
 - **Next:** Review `phase-9` and prepare `exp-freeze-1` (`base_seed` 2000 per `#61`).
+
+## 2027-01-02 (Part 3 — Audit Round 16: Table 7 `#68` and Experiment Freeze `exp-freeze-1`)
+- **Time spent:** In progress
+- **Work done:** Part A: appended `DECISIONS #67`–`#69`, committed failing-first `tests/test_metrics_after_reading.py` (`0b28742`, O1–O8), implemented Table 7 (`_classify_email_timing`, `table7_timing.csv`) in `src/sentinelai/analysis/metrics.py` (`221acf0`). Part B: set `experiment.base_seed = 2000` in `config/config.yaml`, updated `tests/test_config.py`, saved `reports/audit/r16_pytest.txt`, created read-only `runs/tmp/audit/r16_progress.py`, merging `phase-9` into `main` (`--no-ff`), running `dryrun_freeze`, and tagging `exp-freeze-1`.
+- **Output:** `pytest` → **292 passed in 55.70s** (`phase-9`). Table 7: `tune2` `35/5/19/11/6` (`6/11`, `0.545 [0.280,0.787]`), `tune3` `34/16/1/17/13` (`13/17`, `0.765 [0.527,0.904]`). Provenance: `config_hash` `0d7aa3871581bd6880ac32c68c579a6dd7a22be5e91a1654aa37e9553d706f6f`, `policy_hash` `a55696c1e7ea7bb7addae7406c3c971428ecb7a6ce1bdd8e35e90d25ea623ae3`, `qwen2.5:latest` digest `845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e`, Ollama `0.18.0`.
+- **Problems:** None.
+- **Next:** Owner runs live `main` experiment (`V1`–`V4`, 10 repeats, 40 scenarios, `base_seed=2000`, 1,600 runs) and completes 50 blind labels before viewing metrics/verdicts (`#69`).

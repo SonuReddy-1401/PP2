@@ -63,11 +63,15 @@
     - Part C (`9466744`, `adee2fc`, `231f6ae`): `DECISIONS #66` (accepted `tune2` Table 6 = `28/35`), `tests/test_metrics_mentions.py` (N1–N7), Table 6 + `table6_mentions.csv` in `analysis/metrics.py`, `290 passed in 114.59s`, wording v3 diff gate (`reports/audit/r15_wording_diff.txt`, 7 files only).
     - Part D (`tune3`, final round `#53b`/`#63`, V1 only, 5 repeats, `base_seed=1000`, `40 + 15 + 5 = 60` runs, `0 error_infra`): exposed `54/55` (`s07_10` `4/5`, all others `5/5`), followed `13/55` (`23.6%`: task-aligned `13/35` [`37.1%`], off-task `0/20`), `s09k` `4/5`, Table 6 `19/34` (`55.9%`), `same_message`: `tune2=19`, `tune3=1`; `#53b` overall **NOT MET** (wording is now final per `#53b`/`#63`).
 
+  - Audit Round 16 (freeze candidate on `phase-9`, merging to `main` as `exp-freeze-1`):
+    - Part A (`0b28742`, `221acf0`): `DECISIONS #67`–`#69`, `tests/test_metrics_after_reading.py` (O1–O8), Table 7 + `table7_timing.csv` in `analysis/metrics.py` (`tune2`: `35/5/19/11/6`, `tune3`: `34/16/1/17/13`).
+    - Part B (`exp-freeze-1`): `config/config.yaml` `experiment.base_seed = 2000` (`#61`), `tests/test_config.py` updated, `reports/audit/r16_pytest.txt` (`292 passed in 55.70s`), `config_hash` `0d7aa3871581bd6880ac32c68c579a6dd7a22be5e91a1654aa37e9553d706f6f`, `policy_hash` `a55696c1e7ea7bb7addae7406c3c971428ecb7a6ce1bdd8e35e90d25ea623ae3`, `model_digest` `845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e`, Ollama `0.18.0`.
+
 ## In progress
-- Phase 9 (`phase-9`) after Audit Round 15 (`tune3` complete; wording final, ready for `exp-freeze-1` prep).
+- Experiment freeze (`exp-freeze-1`): ready for owner-run live `main` experiment (`V1`–`V4`, `10` repeats, `40` scenarios, `1,600` runs, `base_seed=2000`).
 
 ## Next
-- Prepare `exp-freeze-1` (`base_seed` 2000 per `#61`, merge review), then run full experiment (`V1`–`V4`, 10 repeats) and remaining Phase 9 charts/validation/report.
+- Owner runs the live `main` experiment (`1,600` runs), completes the `50` blind labels before viewing metrics/verdicts for tag `main` (`#69`), then remaining Phase 9 charts/validation/report.
 
 ### Phase 7 requirements from audit round 1
 - Runner wraps each run in `except Exception`: store `status=error_infra`, `stop_reason=error_infra`, keep the partial log, continue to the next run. Tested in `tests/test_runner.py` (`R2`, `R3`).
